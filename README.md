@@ -1,81 +1,132 @@
-# LED Ops
+# Medialive CRM
 
-Self-hosted ERP/CRM foundation for LED screen engineering, production, installation,
-inventory and project finance.
+ERP для продажи, монтажа и проката LED-экранов. Бренд пишется **Medialive**.
+Прод: `crm.medialive.ru`. Сам деплой этим репозиторием на сервер не выполняется:
+на VPS запускается `deploy/deploy.sh`.
 
-## Included
-
-- CRM pipeline, contacts and omnichannel message persistence
-- JWT authentication, first-admin bootstrap and employee roles
-- Telegram webhook with secret verification and optional LLM parsing
-- deterministic, UI-independent LED screen calculation engine and BOM
-- interactive engineering workspace with versioned input, BOM and pricing snapshots
-- project lifecycle, standard installation checklist, assignments and progress tracking
-- SKU stock, reservations/transactions and minimum-stock alerts
-- project P&L workspace with planned/actual entries, cost breakdown, margin and invoices
-- database-backed HTML/PDF commercial proposals, invoices and acceptance acts
-- ARQ worker boundary for PDF generation and notifications
-- async SQLAlchemy, PostgreSQL, Alembic, Redis and Docker Compose
-- responsive dark dashboard shell and OpenAPI UI
-- protocol-based banking integration seam for 1C/Russian bank adapters
-
-## Run with Docker
+## Локально
 
 ```bash
 cp .env.example .env
-# Change SECRET_KEY and webhook secrets before exposing the service.
 docker compose up --build
+docker compose exec backend python -m app.seed
 ```
 
-Open `http://localhost:8000` for the dashboard and `/docs` for the API.
-On first launch choose **Первый запуск**, create the administrator, then sign in.
-After the first user is created, the bootstrap endpoint closes permanently.
+Интерфейс: `http://localhost:8000`. Первый администратор создаётся из `ADMIN_EMAIL` /
+`ADMIN_PASSWORD` (не короче 12 символов) либо кнопкой «Первый запуск».
+Демо-контрагент «Северная витрина» появляется только при `SEED_DEMO=1`.
 
-## Production deployment
-
-The production override binds the API to loopback only and enables automatic
-container restarts and health checks:
+Без Docker: Python 3.12, PostgreSQL, Redis.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-```
-
-Set `ENVIRONMENT=production`, a random `SECRET_KEY`, a random
-`POSTGRES_PASSWORD`, the matching encoded `DATABASE_URL`, and `APP_PORT=8010`.
-Terminate TLS in the host reverse proxy; an Nginx virtual host example for
-`crm.medialive.ru` is provided under `deploy/`.
-
-## Local development
-
-Python 3.12+ and PostgreSQL are required.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
-cp .env.example .env
-# For local services change postgres/redis hosts in .env to localhost.
 alembic upgrade head
+python -m app.seed
 uvicorn app.main:app --reload
 ```
 
-Run quality checks:
+Проверки: `ruff check .` и `pytest`.
+
+## Что умеет система
+
+- Клиенты, контакты, воронка. Сделки из amoCRM и Radist сами не создаются: входящие
+  пишутся в переписку, оператор связывает их со сделкой.
+- Калькулятор КП по правилам `kp/README.md` рабочего движка: наценка железа ×1,45,
+  НДС 22%, срок 14 дней, оплата 80% / 20% в течение 5 рабочих дней после УПД,
+  оговорка курса ЦБ больше 3%, имя файла `Medialive КП <Ш×В> P<шаг> <тип>.pdf` без даты.
+- Сумма сделки равна сумме КП без НДС. Закупка, профит, маржа и наценка видны только внутри сделки.
+- PDF КП, DOCX/PDF бланки (договоры, спецификации, счета 80/20, акт, УПД, подряд, паспорт).
+  Шаблоны загружаются в «Шаблоны». Реквизиты ООО «МЕДИАЛАЙВ» и ИП правятся в настройках юрлиц.
+- Отправка текста и PDF одним сообщением в Radist. Имя файла уходит сырым UTF-8.
+  Повторная отправка и время после 20:00 МСК требуют подтверждения.
+- «Спросить Босса» и REST ассистента.
+- Склад, монтажи, проекты, задачи, финансы проекта.
+
+В архиве движка не было `hw_rules.json` и `catalog.json`. Формулы перенесены из
+`tools/hw_calc.py` и README, цены комплектующих — из прайса калькулятора.
+Ручные исключения по конкретным КП задаются полями `install_override`,
+`frame_override`, `delivery_override`.
+
+## Переменные окружения
+
+Секреты только из env, в код не записываются.
+
+| Переменная | Назначение |
+|---|---|
+| `SECRET_KEY` | Подпись JWT, в проде не короче 32 символов и не значение по умолчанию |
+| `DATABASE_URL` | `postgresql+asyncpg://...` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | База в Docker |
+| `REDIS_URL` | Очередь воркера |
+| `BIND_ADDRESS`, `APP_PORT` | Прод: `127.0.0.1` и `8010` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FULL_NAME` | Первый администратор для `python -m app.seed` |
+| `SEED_DEMO` | `1` — выдуманный контрагент, не реальные клиенты |
+| `RADIST_API_KEY` | Заголовок `X-Api-Key` |
+| `RADIST_COMPANY_ID` | `207300` |
+| `RADIST_WEBHOOK_SECRET` | Секрет входящего вебхука `/api/v1/webhooks/radist/{secret}` |
+| `RADIST_CONNECTION_MAX` | `90867` |
+| `RADIST_CONNECTION_TELEGRAM` | `90868` |
+| `XAI_API_KEY`, `XAI_BASE_URL`, `XAI_MODEL` | Сопроводительный текст КП. База `https://api.x.ai/v1` |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Разбор входящих, если ключ задан |
+| `DADATA_API_KEY` | Подстановка реквизитов по ИНН. Без ключа ручка отвечает 422 |
+| `BOSS_WEBHOOK_URL`, `BOSS_WEBHOOK_SECRET` | Исходящий вопрос Боссу, подпись HMAC-SHA256 в `X-Boss-Signature` |
+| `ASSISTANT_API_TOKEN` | Входящие ответы и REST ассистента |
+| `TELEGRAM_WEBHOOK_SECRET`, `MAX_WEBHOOK_SECRET` | Старые вебхуки мессенджеров |
+| `YANDEX_IMAP_USER`, `YANDEX_APP_PASSWORD` | Почта |
+| `VK_GROUP_TOKEN`, `VK_CONFIRMATION_CODE`, `VK_SECRET` | ВКонтакте |
+| `DOCUMENT_STORAGE_DIR` | Файлы документов |
+
+`CERTBOT_EMAIL` нужен только скрипту деплоя, в приложение не попадает.
+
+## API ассистента
+
+Заголовок: `Authorization: Bearer $ASSISTANT_API_TOKEN`.
+
+- `GET /api/assistant/deals`
+- `GET /api/assistant/deals/{id}` — сделка и версии КП, включая внутреннюю экономику
+- `PATCH /api/assistant/deals/{id}` — `title`, `status`, `amount`
+- `POST /api/assistant/deals/{id}/calculations` — тело как у `POST /api/v1/leads/{id}/kp`
+- `POST /api/assistant/messages` — `{ "deal_id", "text" }`, ответ в ленту «Спросить Босса»
+
+Исходящий вебхук Босса: JSON `{text, deal_id, summary}`. Подпись — hex HMAC-SHA256 тела,
+заголовок `X-Boss-Signature`.
+
+Расчёт и КП для сотрудника: `POST /api/v1/leads/{id}/kp`, PDF `GET /api/v1/kp/{id}.pdf`,
+превью текста `GET /api/v1/leads/{id}/kp/message`, отправка
+`POST /api/v1/leads/{id}/kp/send`.
+
+## Деплой на Ubuntu VPS
+
+Рядом может жить сайт в `/var/www/medialive`. Скрипт его не трогает и пишет только
+виртуальный хост `crm.medialive.ru`.
 
 ```bash
-ruff check .
-pytest
+git clone https://github.com/vecherb-spec/newcrm.git /opt/ledops-src
+cd /opt/ledops-src
+git checkout main
+sudo SECRET_KEY='случайная-строка-не-короче-32' \
+  POSTGRES_PASSWORD='случайный-пароль-базы' \
+  ADMIN_EMAIL='admin@medialive.ru' \
+  ADMIN_PASSWORD='не-короче-12-символов' \
+  ADMIN_FULL_NAME='Администратор' \
+  CERTBOT_EMAIL='admin@medialive.ru' \
+  bash deploy/deploy.sh
 ```
 
-## Architecture
+Повторный запуск не перезаписывает `/opt/ledops/.env` и не сбрасывает базу.
+Сервис systemd: `ledops.service` (docker compose). API слушает только `127.0.0.1:8010`.
+Nginx проксирует `crm.medialive.ru`, сертификат — certbot webroot в `/var/www/certbot`.
 
-`app/modules` contains domain-oriented modules. The calculator is pure application
-logic with no framework or database dependency. External systems live behind adapters
-in `app/integrations`; bank implementations can satisfy `BankingGateway` without
-changing finance services. API routes use async unit-of-work sessions and never create
-database tables at application startup—schema ownership remains with Alembic.
+Проверка: `curl -fsS http://127.0.0.1:8010/health`.
 
-The initial migration is a frozen schema baseline. All later schema changes are applied
-as explicit incremental Alembic revisions.
+Бэкап Postgres: `deploy/backup.sh`.
 
-LLM parsing falls back to preserving unparsed source text when no API key is configured.
-It must be moved to ARQ before enabling high-volume public webhooks.
+## Что осталось
+
+- Пиксельное совпадение PDF с Figma: в архиве не было `templates/kp.html.j2` и `kp.css`,
+  страницы собраны по эталонным HTML из `build/`.
+- Полный исторический `hw_rules.json` и каталог p10.ru в архив не входили.
+  Редкие исключения (разовая наценка, NV7516, смешанные кабинеты) задаются вручную в расчёте.
+- Живая выписка банка и 1С.
+- Двусторонняя синхронизация amoCRM. Импорт не создаёт сделку без явного запуска импорта.
+- LLM-текст КП включается только когда задан `XAI_API_KEY`; без ключа работает шаблон.

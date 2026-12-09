@@ -1,0 +1,15 @@
+[Unit]
+Description=Medialive CRM (LED Ops)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/ledops
+ExecStart=/usr/bin/docker compose -p ledops -f docker-compose.yml -f docker-compose.prod.yml up -d
+ExecStop=/usr/bin/docker compose -p ledops -f docker-compose.yml -f docker-compose.prod.yml stop
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

@@ -730,6 +730,8 @@
           <button type="button" @click="dealCardTab='timeline'" :class="dealCardTab==='timeline' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'" class="rounded-full px-3 py-1">Лента</button>
           <button type="button" @click="dealCardTab='files'" :class="dealCardTab==='files' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'" class="rounded-full px-3 py-1">Файлы</button>
           <button type="button" @click="dealCardTab='tasks'" :class="dealCardTab==='tasks' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'" class="rounded-full px-3 py-1">Задачи</button>
+          <button type="button" @click="dealCardTab='quote'" :class="dealCardTab==='quote' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'" class="rounded-full px-3 py-1">Расчёт и КП</button>
+          <button type="button" @click="dealCardTab='boss'; loadBoss()" :class="dealCardTab==='boss' ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700'" class="rounded-full px-3 py-1">Спросить Босса</button>
         </div>
       </header>
       <div class="deal-card-body deal-card-scroll grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[340px_1fr_300px] lg:overflow-hidden">
@@ -797,6 +799,50 @@
                 <button type="button" @click="downloadDocument(`/documents/quotes/${calc.id}.pdf`,`kp-${calc.id}.pdf`)" class="text-cyan-700 text-xs">PDF КП</button>
               </div>
             </template>
+          </section>
+          <section x-show="dealCardTab==='quote'" class="space-y-3">
+            <form @submit.prevent="createDealQuote" class="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+              <input x-model.number="quoteForm.width_mm" type="number" min="1" required placeholder="Ширина, мм" class="rounded border px-2 py-1.5">
+              <input x-model.number="quoteForm.height_mm" type="number" min="1" required placeholder="Высота, мм" class="rounded border px-2 py-1.5">
+              <input x-model="quoteForm.pitch" required placeholder="Шаг, например 2.5 или 307" class="rounded border px-2 py-1.5">
+              <input x-model.number="quoteForm.rate" type="number" step="0.0001" required placeholder="Курс ЦБ, ₽/$" class="rounded border px-2 py-1.5">
+              <select x-model="quoteForm.env" class="rounded border px-2 py-1.5"><option value="indoor">Интерьер</option><option value="outdoor">Улица</option></select>
+              <select x-model="quoteForm.placement" class="rounded border px-2 py-1.5"><option value="wall">Стена</option><option value="window">Окно</option><option value="facade">Фасад</option><option value="freestanding">Отдельностоящий</option><option value="suspended">Подвес</option><option value="rental">Прокат</option></select>
+              <label class="flex items-center gap-2 text-xs"><input type="checkbox" x-model="quoteForm.needs_installation"> Монтаж</label>
+              <input x-model.number="quoteForm.screen_count" type="number" min="1" class="rounded border px-2 py-1.5" placeholder="Экранов">
+              <button class="col-span-2 rounded-lg bg-cyan-600 py-2 font-semibold text-white">Расчёт</button>
+            </form>
+            <div x-show="quoteResult" class="rounded-xl border border-slate-200 bg-white p-3 text-sm">
+              <p class="font-semibold" x-text="quoteResult?.filename"></p>
+              <p>Клиенту без НДС: <b x-text="money(quoteResult?.totals?.without_vat)"></b></p>
+              <p>С НДС: <span x-text="money(quoteResult?.totals?.with_vat)"></span></p>
+              <p class="mt-2 text-xs text-slate-500">Внутреннее, в КП не попадает</p>
+              <p>Закупка: <span x-text="money(quoteResult?.economics?.purchase_rub)"></span></p>
+              <p>Профит: <span x-text="money(quoteResult?.economics?.profit_rub)"></span></p>
+              <p>Маржа <span x-text="quoteResult?.economics?.margin_percent"></span>% · наценка <span x-text="quoteResult?.economics?.markup_percent"></span>%</p>
+              <p>Доставка <span x-text="money(quoteResult?.economics?.delivery_rub)"></span> · монтаж <span x-text="money(quoteResult?.economics?.installation_rub)"></span></p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button type="button" @click="downloadKp()" class="rounded border px-2 py-1 text-xs">PDF</button>
+                <button type="button" @click="prepareQuoteSend" class="rounded bg-slate-900 px-2 py-1 text-xs text-white">Отправить КП</button>
+                <button type="button" @click="createExecution" class="rounded border px-2 py-1 text-xs">Проект / бронь</button>
+                <button type="button" @click="createPurchase" class="rounded border px-2 py-1 text-xs">Закупка</button>
+              </div>
+            </div>
+            <div x-show="quoteDraft" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+              <p x-show="quoteDraft.already_sent" class="text-amber-800">Это КП уже отправлялось.</p>
+              <p x-show="quoteDraft.late" class="text-amber-800">Сейчас после 20:00 МСК.</p>
+              <textarea x-model="quoteDraft.text" rows="6" class="mt-2 w-full rounded border px-2 py-1"></textarea>
+              <button type="button" @click="sendQuote" class="mt-2 rounded bg-cyan-600 px-3 py-1.5 text-white">Отправить</button>
+            </div>
+          </section>
+          <section x-show="dealCardTab==='boss'" class="space-y-3">
+            <div class="space-y-2">
+              <template x-for="item in bossMessages" :key="item.id">
+                <article class="rounded-xl border bg-white p-3 text-sm"><p class="text-xs text-slate-500" x-text="item.direction === 'boss' ? 'Босс' : 'Вы'"></p><p x-text="item.body"></p></article>
+              </template>
+              <p x-show="bossThinking" class="text-sm text-slate-500">Босс думает…</p>
+            </div>
+            <form @submit.prevent="askBoss" class="flex gap-2"><input x-model="bossText" required class="flex-1 rounded border px-2 py-1.5 text-sm" placeholder="Вопрос"><button class="rounded bg-slate-900 px-3 text-sm text-white">Спросить</button></form>
           </section>
           <section x-show="dealCardTab==='tasks'">
             <form @submit.prevent="createTask" class="mb-3 space-y-2 rounded-xl border border-slate-200 bg-white p-3"><input x-model="newTask.title" required class="w-full rounded border border-slate-300 px-2 py-1.5 text-sm" placeholder="Задача"><input x-model="newTask.due_at" type="datetime-local" class="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"><button class="w-full rounded-lg bg-cyan-600 py-2 text-sm font-semibold text-white">Добавить</button></form>
@@ -1135,6 +1181,43 @@
         async loadDocuments() { const params = new URLSearchParams(); if (this.documentsQuery) params.set('query', this.documentsQuery); if (this.selectedLead?.id) params.set('lead_id', this.selectedLead.id); if (this.selectedProject?.id) params.set('project_id', this.selectedProject.id); this.documents = await this.api(`/documents/documents${params.toString() ? `?${params}` : ''}`); if (!this.projects.length) await this.loadProjects(); if (!this.leads.length) await this.loadLeads(); },
         async generateDocument() { try { const payload = {...this.documentForm, lead_id:this.documentForm.lead_id || null, project_id:this.documentForm.project_id || null}; const doc = await this.api('/documents/documents/generate', this.jsonOptions(payload)); this.documentForm.title=''; await this.loadDocuments(); await this.downloadDocument(doc.id,'pdf'); } catch (error) { this.error = error.message; } },
         async downloadDocument(id, format) { try { const response = await fetch(`/api/v1/documents/documents/${id}/${format}`, {headers:{Authorization:`Bearer ${this.token}`}}); if (!response.ok) throw new Error('Ошибка выгрузки'); const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `document-${id}.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (error) { this.error = error.message; } },
+        quoteForm: {width_mm:3840,height_mm:2080,pitch:'2.5',rate:80,env:'indoor',placement:'wall',needs_installation:true,screen_count:1,hz:3840},
+        quoteResult: null, quoteDraft: null, bossMessages: [], bossThinking: false, bossText: '',
+        async downloadKp() {
+          try {
+            const response = await fetch(`/api/v1/kp/${this.quoteResult.id}.pdf`, {headers:{Authorization:`Bearer ${this.token}`}});
+            if (!response.ok) throw new Error('Ошибка PDF');
+            const url = URL.createObjectURL(await response.blob());
+            const link = document.createElement('a');
+            link.href = url; link.download = this.quoteResult.filename; link.click();
+          } catch (error) { this.error = error.message; }
+        },
+        async createDealQuote() {
+          try {
+            this.quoteResult = await this.api(`/leads/${this.selectedLead.id}/kp`, this.jsonOptions(this.quoteForm));
+            if (this.quoteResult.totals) this.dealForm.amount = this.quoteResult.totals.without_vat;
+          } catch (error) { this.error = error.message; }
+        },
+        async prepareQuoteSend() {
+          try { this.quoteDraft = await this.api(`/leads/${this.selectedLead.id}/kp/message`); }
+          catch (error) { this.error = error.message; }
+        },
+        async sendQuote() {
+          try {
+            await this.api(`/leads/${this.selectedLead.id}/kp/send`, this.jsonOptions({text:this.quoteDraft.text, connection:'telegram', confirm_resend:!!this.quoteDraft.already_sent, confirm_late:!!this.quoteDraft.late}));
+            this.quoteDraft = null;
+          } catch (error) { this.error = error.message; }
+        },
+        async createExecution() { try { await this.api(`/leads/${this.selectedLead.id}/execution`, this.jsonOptions({})); } catch (error) { this.error = error.message; } },
+        async createPurchase() { try { await this.api(`/leads/${this.selectedLead.id}/purchase`, this.jsonOptions({})); } catch (error) { this.error = error.message; } },
+        async loadBoss() {
+          try { const data = await this.api(`/leads/${this.selectedLead.id}/boss`); this.bossMessages = data.messages; this.bossThinking = data.thinking; }
+          catch (error) { this.error = error.message; }
+        },
+        async askBoss() {
+          try { await this.api(`/leads/${this.selectedLead.id}/boss`, this.jsonOptions({text:this.bossText})); this.bossText=''; await this.loadBoss(); }
+          catch (error) { this.error = error.message; }
+        },
         resultMetrics() { const r = this.calculationResult; if (!r) return []; return [['Кабинеты', `${r.cabinet_columns} × ${r.cabinet_rows} = ${r.cabinet_count}`], ['Разрешение', `${r.resolution_width} × ${r.resolution_height}`], ['Пиковая мощность', `${r.peak_power_kw} кВт`], ['Цена продажи', this.money(r.suggested_sales_price)]]; }
       }
     }

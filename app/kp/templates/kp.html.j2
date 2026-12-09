@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>КП № {{ number }} — Medialive</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    @font-face { font-family: "PT Sans"; src: url("fonts/PTSans-Regular.ttf"); font-weight: 400; }
+    @font-face { font-family: "PT Sans"; src: url("fonts/PTSans-Bold.ttf"); font-weight: 700; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "PT Sans", "DejaVu Sans", sans-serif; color: #151324; }
+    .page { position: relative; width: 595pt; height: 842pt; page-break-after: always; overflow: hidden; }
+    .logo svg { width: 100%; height: 100%; }
+    .kicker { position: absolute; left: 60pt; top: 158pt; color: #fff; font-size: 16pt; }
+    .hero { position: absolute; left: 58pt; top: 500pt; color: #fff; font-size: 34pt; font-weight: 700; line-height: 1.15; }
+    .meta { position: absolute; left: 58pt; top: 620pt; color: #fff; font-size: 14pt; }
+    .size { position: absolute; left: 58pt; top: 660pt; color: #867ec3; font-size: 16pt; }
+    .model { position: absolute; left: 58pt; top: 690pt; color: #867ec3; font-size: 22pt; font-weight: 700; }
+    .foot { position: absolute; left: 60pt; top: 780pt; color: #fff; font-size: 12pt; }
+    h1 { margin: 36pt 0 0 46pt; font-size: 18pt; letter-spacing: .08em; }
+    table { width: 470pt; margin: 24pt 0 0 46pt; border-collapse: collapse; }
+    td { padding: 6pt 0; border-bottom: 0.4pt solid #d5d5d5; font-size: 11pt; }
+    td.v { text-align: right; color: #5a5766; }
+    .card { margin: 18pt 46pt; background: #fff; border-radius: 16pt; padding: 8pt 16pt 16pt; }
+    .cost { width: 500pt; margin: 12pt 46pt; border-collapse: collapse; background: #fff; }
+    .cost th { text-align: left; font-size: 11pt; padding: 8pt; border-bottom: 0.6pt solid #151324; }
+    .cost td { font-size: 10pt; padding: 4pt 8pt; border: 0; }
+    .num { text-align: right; }
+    .sub { font-weight: 700; text-align: right; }
+    .totals { margin: 12pt 60pt; background: #fafafa; border-radius: 16pt; padding: 14pt 18pt; }
+    .totals p { margin: 4pt 0; }
+    .terms { position: absolute; left: 46pt; bottom: 36pt; width: 500pt; font-size: 8.5pt; line-height: 1.45; }
+    .works { display: flex; flex-wrap: wrap; gap: 8pt; padding: 80pt 40pt; }
+    .works img { width: 160pt; height: 110pt; object-fit: cover; border-radius: 12pt; }
+  </style>
+</head>
+<body>
+<section class="page" style="background:#151324">
+  <div class="logo" style="position:absolute;left:60pt;top:48pt;width:160pt;height:20pt;color:#fff">{{ logo | safe }}</div>
+  <div class="kicker">/ Создаем яркие впечатления!</div>
+  <div style="position:absolute;left:60pt;top:210pt;color:#fff;font-size:18pt">Продажа и аренда светодиодных экранов</div>
+  <img src="{{ cover_image }}" style="position:absolute;left:60pt;top:250pt;width:475pt;height:220pt;object-fit:cover;border-radius:16pt" alt="">
+  <div class="hero">КОММЕРЧЕСКОЕ<br>ПРЕДЛОЖЕНИЕ</div>
+  <div class="meta">№ {{ number }} от {{ issued_on }}</div>
+  <div class="size">СВЕТОДИОДНЫЙ ЭКРАН <b>{{ width }} x {{ height }} мм.</b></div>
+  <div class="model">МОДЕЛЬ {{ model }}</div>
+  <div class="foot">{{ contacts }}</div>
+</section>
+
+<section class="page" style="background:#fafafa">
+  <h1>ТЕХНИЧЕСКИЕ ПАРАМЕТРЫ</h1>
+  <div class="card">
+    <h2>Параметры модуля</h2>
+    <table>
+      {% for label, value in module_table %}
+      <tr><td>{{ label }}</td><td class="v">{{ value }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+
+<section class="page" style="background:#fff">
+  <h1>ТЕХНИЧЕСКИЕ ПАРАМЕТРЫ</h1>
+  <div class="card">
+    <h2>Параметры экрана</h2>
+    <table>
+      {% for label, value in screen_table %}
+      <tr><td>{{ label }}</td><td class="v">{{ value }}</td></tr>
+      {% endfor %}
+    </table>
+    <p><b>Стоимость экрана:</b> {{ fmt(screen_price) }}</p>
+  </div>
+  <p style="margin-left:46pt">*Предложение составлено: <b>{{ issued_on }}</b><br>
+  Предложение действительно до: <b>{{ valid_until }}</b></p>
+</section>
+
+<section class="page" style="background:#fafafa">
+  <h1>СТОИМОСТЬ ПРОЕКТА</h1>
+  <table class="cost">
+    <thead><tr><th>№</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">Цена за ед., руб</th><th class="num">Сумма, руб</th></tr></thead>
+    <tbody>
+      {% for group in groups %}
+      <tr><td><b>{{ group.number }}</b></td><td colspan="4"><b>{{ group.title }}</b></td></tr>
+      {% for row in group.rows %}
+      <tr>
+        <td></td><td>{{ row.name }}</td><td class="num">{{ row.qty }}</td><td class="num">{{ row.price }}</td><td class="num">{{ row.sum }}</td>
+      </tr>
+      {% endfor %}
+      <tr><td></td><td></td><td></td><td></td><td class="sub">{{ fmt(group.subtotal) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="totals">
+    <p><b>СТОИМОСТЬ БЕЗ НДС — {{ fmt(without_vat) }} ₽</b></p>
+    <p>НДС 22% : {{ fmt(vat_amount) }} ₽</p>
+    <p><b>Стоимость с НДС 22% : {{ fmt(with_vat) }} ₽</b></p>
+  </div>
+  <div class="terms">
+    {% for term in terms %}
+    <div>{% if term.label %}<b>{{ term.label }}</b> {% endif %}{{ term.text }}</div>
+    {% endfor %}
+  </div>
+</section>
+</body>
+</html>

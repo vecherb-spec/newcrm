@@ -76,7 +76,7 @@ async def merge_lead_specs(
 
 def sync_lead_amount_from_specs(lead) -> None:
     internal = (lead.specs or {}).get("internal") or {}
-    for key in ("total_inc_vat_rub", "screen_price_rub"):
+    for key in ("quote_without_vat_rub", "total_inc_vat_rub", "screen_price_rub"):
         value = internal.get(key)
         if value is not None and value != "":
             lead.amount = Decimal(str(value))

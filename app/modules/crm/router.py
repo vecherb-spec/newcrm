@@ -341,6 +341,10 @@ async def create_lead(
         sync_lead_amount_from_specs(lead)
     session.add(lead)
     await session.flush()
+    if lead.application_number is None:
+        from app.modules.kp.numbering import allocate_application_number
+
+        lead.application_number = await allocate_application_number(session)
     await sync_next_contact_task(lead, actor.id, session)
     await maybe_auto_create_project(session, lead)
     await session.commit()
@@ -664,6 +668,10 @@ async def import_amo_deals(
             for field, value in lead_values.items():
                 setattr(lead, field, value)
             updated += 1
+        if lead.application_number is None:
+            from app.modules.kp.numbering import allocate_application_number
+
+            lead.application_number = await allocate_application_number(session)
         if empty_stage:
             flags = set((lead.parsed_data or {}).get("import_flags", []))
             flags.add("empty_stage_mapped_to_qualification")

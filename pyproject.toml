@@ -21,6 +21,7 @@ dependencies = [
   "uvicorn[standard]>=0.32",
   "weasyprint>=70.0",
   "python-docx>=1.1",
+  "docxtpl>=0.19",
 ]
 
 [build-system]
@@ -50,3 +51,14 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["B008"] # FastAPI dependency injection intentionally uses callable defaults.
+
+[tool.ruff.lint.per-file-ignores]
+# Long Russian strings, price tables and document clauses.
+"app/kp/**" = ["E501"]
+"app/modules/kp/**" = ["E501"]
+"app/modules/assistant/**" = ["E501"]
+"app/office/**" = ["E501"]
+"app/integrations/radist_files.py" = ["E501"]
+"app/seed.py" = ["E501"]
+"tests/test_kp_*.py" = ["E501"]
+"alembic/versions/0015_medialive_kp.py" = ["E501"]

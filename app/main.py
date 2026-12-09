@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.core.config import get_settings
 from app.integrations.webhooks import router as webhook_router
+from app.modules.assistant.router import router as assistant_router
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.auth.router import get_current_user
 from app.modules.auth.router import router as auth_router
@@ -25,6 +26,8 @@ from app.modules.installations import models as installations_models  # noqa: F4
 from app.modules.installations.router import router as installations_router
 from app.modules.inventory import models as inventory_models  # noqa: F401
 from app.modules.inventory.router import router as inventory_router
+from app.modules.kp import models as kp_models  # noqa: F401
+from app.modules.kp.router import router as kp_router
 from app.modules.projects import models as project_models  # noqa: F401
 from app.modules.projects.router import router as projects_router
 from app.modules.tasks.router import router as tasks_router
@@ -47,6 +50,7 @@ for router in (
     tasks_router,
     inbox_router,
     installations_router,
+    kp_router,
 ):
     app.include_router(
         router,
@@ -56,6 +60,7 @@ for router in (
 
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(webhook_router, prefix="/api/v1")
+app.include_router(assistant_router)
 
 
 @app.get("/health", tags=["System"])

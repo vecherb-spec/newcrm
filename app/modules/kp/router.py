@@ -1,0 +1,443 @@
+from datetime import date, datetime
+from urllib.parse import quote as urlquote
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import get_settings
+from app.core.database import get_session
+from app.integrations.dadata import find_party
+from app.integrations.radist_files import upload_and_send
+from app.modules.auth.router import CurrentUser
+from app.modules.crm.models import Lead
+from app.modules.kp.models import (
+    BossMessage,
+    LegalEntity,
+    OfficeTemplate,
+    QuoteDispatch,
+    ScreenQuote,
+)
+from app.modules.kp.service import (
+    boss_is_thinking,
+    build_calculation,
+    client_context,
+    cover_for_quote,
+    create_project_from_quote,
+    create_purchase,
+    default_entity,
+    ensure_legal_entities,
+    entity_context,
+    moscow_is_late,
+    pdf_for_quote,
+    recent_dialog,
+    record_boss_message,
+    save_quote,
+)
+from app.office.blanks import KINDS, blank_bytes, docx_to_pdf, render_docx
+
+router = APIRouter(tags=["Medialive KP"])
+
+
+class CalcIn(BaseModel):
+    width_mm: int = Field(gt=0, le=100_000)
+    height_mm: int = Field(gt=0, le=100_000)
+    pitch: str | float | None = None
+    viewing_distance_m: float | None = None
+    env: str = "indoor"
+    placement: str = "wall"
+    hz: int = 3840
+    rate: float = Field(gt=0)
+    screen_count: int = 1
+    needs_installation: bool = True
+    use_chef: bool = False
+    install_override: int | None = None
+    frame_override: int | None = None
+    delivery_override: int | None = None
+    contractors_rub: int = 0
+    other_expenses_rub: int = 0
+
+
+class SendIn(BaseModel):
+    text: str = Field(min_length=1)
+    connection: str = "telegram"
+    confirm_resend: bool = False
+    confirm_late: bool = False
+
+
+class BossIn(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class EntityIn(BaseModel):
+    code: str
+    name: str
+    full_name: str
+    inn: str
+    kpp: str | None = None
+    ogrn: str | None = None
+    address: str | None = None
+    bank_name: str | None = None
+    bank_account: str | None = None
+    bank_corr_account: str | None = None
+    bik: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    director_name: str | None = None
+    director_title: str | None = None
+    is_default: bool = False
+
+
+def _public_quote(quote: ScreenQuote) -> dict:
+    data = quote.result_data
+    return {
+        "id": str(quote.id),
+        "lead_id": str(quote.lead_id),
+        "version": quote.version,
+        "number": quote.number,
+        "filename": quote.filename,
+        "is_current": quote.is_current,
+        "totals": data["totals"],
+        "economics": data["economics"],
+        "calc": {key: data["calc"][key] for key in data["calc"] if key != "bom"},
+        "bom": data["calc"]["bom"],
+        "flags": data["calc"]["flags"],
+    }
+
+
+async def _lead(session: AsyncSession, lead_id: UUID) -> Lead:
+    lead = await session.scalar(select(Lead).where(Lead.id == lead_id).options(selectinload(Lead.contact)))
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Сделка не найдена")
+    return lead
+
+
+@router.post("/kp/preview")
+async def preview_calculation(payload: CalcIn, _: CurrentUser) -> dict:
+    try:
+        return await build_calculation(payload.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/leads/{lead_id}/kp", status_code=201)
+async def create_kp(lead_id: UUID, payload: CalcIn, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await _lead(session, lead_id)
+    try:
+        quote = await save_quote(session, lead, payload.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    await session.commit()
+    return _public_quote(quote)
+
+
+@router.get("/leads/{lead_id}/kp")
+async def list_kp(lead_id: UUID, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    rows = await session.scalars(
+        select(ScreenQuote).where(ScreenQuote.lead_id == lead_id).order_by(ScreenQuote.version.desc())
+    )
+    return [_public_quote(row) for row in rows]
+
+
+@router.get("/kp/{quote_id}.pdf")
+async def kp_pdf(quote_id: UUID, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> Response:
+    quote = await session.get(ScreenQuote, quote_id)
+    if quote is None:
+        raise HTTPException(status_code=404, detail="КП не найдено")
+    lead = await _lead(session, quote.lead_id)
+    customer = lead.contact.company if lead.contact and lead.contact.company else (lead.contact.name if lead.contact else "")
+    pdf = pdf_for_quote(quote, customer=customer or "")
+    filename = quote.filename.replace('"', "")
+    disposition = f"attachment; filename*=UTF-8''{urlquote(filename)}"
+    return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": disposition})
+
+
+@router.get("/leads/{lead_id}/kp/message")
+async def preview_message(lead_id: UUID, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await _lead(session, lead_id)
+    quote = await session.scalar(
+        select(ScreenQuote).where(ScreenQuote.lead_id == lead_id, ScreenQuote.is_current.is_(True))
+    )
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Сначала сделайте расчёт")
+    recent = await recent_dialog(session, lead_id)
+    sent = await session.scalar(select(QuoteDispatch.id).where(QuoteDispatch.quote_id == quote.id, QuoteDispatch.status == "sent"))
+    text = cover_for_quote(quote, client_name=lead.contact.name if lead.contact else None, manager=user.full_name, recent=recent)
+    return {
+        "text": text,
+        "filename": quote.filename,
+        "already_sent": sent is not None,
+        "late": moscow_is_late(),
+        "quote_id": str(quote.id),
+    }
+
+
+@router.post("/leads/{lead_id}/kp/send")
+async def send_kp(lead_id: UUID, payload: SendIn, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await _lead(session, lead_id)
+    quote = await session.scalar(
+        select(ScreenQuote).where(ScreenQuote.lead_id == lead_id, ScreenQuote.is_current.is_(True))
+    )
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Сначала сделайте расчёт")
+    sent = await session.scalar(select(QuoteDispatch.id).where(QuoteDispatch.quote_id == quote.id, QuoteDispatch.status == "sent"))
+    if sent and not payload.confirm_resend:
+        raise HTTPException(status_code=409, detail="Это КП уже отправлялось. Подтвердите повторную отправку.")
+    if moscow_is_late() and not payload.confirm_late:
+        raise HTTPException(status_code=409, detail="Сейчас после 20:00 по Москве. Подтвердите отправку.")
+    chat = lead.contact.radist_chat_id if lead.contact else None
+    if not chat:
+        raise HTTPException(status_code=409, detail="У контакта нет radist_chat_id")
+    settings = get_settings()
+    connection = settings.radist_connection_max if payload.connection == "max" else settings.radist_connection_telegram
+    pdf = pdf_for_quote(quote, customer=lead.contact.name if lead.contact else "")
+    try:
+        result = await upload_and_send(
+            settings,
+            chat_id=str(chat),
+            connection_id=connection,
+            filename=quote.filename,
+            pdf=pdf,
+            text=payload.text,
+        )
+    except Exception as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    dispatch = QuoteDispatch(
+        lead_id=lead.id,
+        quote_id=quote.id,
+        filename=quote.filename,
+        body=payload.text,
+        connection_id=connection,
+        chat_id=str(chat),
+        status="sent",
+        external_message_id=str(result.get("message_id") or result.get("id") or ""),
+        file_name_confirmed=result.get("file_name_confirmed"),
+        sent_at=datetime_now(),
+    )
+    session.add(dispatch)
+    await session.commit()
+    return {"status": "sent", "file_name": result.get("file_name_confirmed"), "filename": quote.filename}
+
+
+def datetime_now() -> datetime:
+    return datetime.now(ZoneInfo("Europe/Moscow"))
+
+
+@router.post("/leads/{lead_id}/purchase", status_code=201)
+async def purchase_from_kp(lead_id: UUID, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    quote = await session.scalar(select(ScreenQuote).where(ScreenQuote.lead_id == lead_id, ScreenQuote.is_current.is_(True)))
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Нет расчёта")
+    order = await create_purchase(session, quote)
+    await session.commit()
+    return {"id": str(order.id), "number": order.number, "total_rub": float(order.total_rub)}
+
+
+@router.post("/leads/{lead_id}/execution", status_code=201)
+async def execution_from_kp(lead_id: UUID, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await _lead(session, lead_id)
+    quote = await session.scalar(select(ScreenQuote).where(ScreenQuote.lead_id == lead_id, ScreenQuote.is_current.is_(True)))
+    if quote is None:
+        raise HTTPException(status_code=404, detail="Нет расчёта")
+    project = await create_project_from_quote(session, lead, quote)
+    await session.commit()
+    return {"project_id": str(project.id)}
+
+
+@router.get("/settings/legal-entities")
+async def list_entities(_: CurrentUser, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    await ensure_legal_entities(session)
+    await session.commit()
+    rows = await session.scalars(select(LegalEntity).order_by(LegalEntity.name))
+    return [entity_context(row) | {"id": str(row.id), "code": row.code, "is_default": row.is_default} for row in rows]
+
+
+@router.post("/settings/legal-entities", status_code=201)
+async def add_entity(payload: EntityIn, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    if str(getattr(user.role, "value", user.role)) != "ADMIN":
+        raise HTTPException(status_code=403, detail="Нужна роль администратора")
+    entity = LegalEntity(**payload.model_dump())
+    session.add(entity)
+    await session.commit()
+    return {"id": str(entity.id)}
+
+
+@router.get("/office/templates")
+async def list_templates(_: CurrentUser, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    await _ensure_templates(session)
+    await session.commit()
+    rows = await session.scalars(select(OfficeTemplate).order_by(OfficeTemplate.name))
+    return [{"id": str(row.id), "kind": row.kind, "name": row.name, "filename": row.filename} for row in rows]
+
+
+async def _ensure_templates(session: AsyncSession) -> None:
+    existing = {row.kind for row in await session.scalars(select(OfficeTemplate.kind))}
+    for kind, title in KINDS.items():
+        if kind in existing:
+            continue
+        session.add(OfficeTemplate(kind=kind, name=title, filename=f"{kind}.docx", content=blank_bytes(kind)))
+    await session.flush()
+
+
+@router.post("/office/templates/{kind}/file")
+async def upload_template_file(
+    kind: str,
+    user: CurrentUser,
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    if str(getattr(user.role, "value", user.role)) != "ADMIN":
+        raise HTTPException(status_code=403, detail="Нужна роль администратора")
+    row = await session.scalar(select(OfficeTemplate).where(OfficeTemplate.kind == kind))
+    content = await file.read()
+    if row is None:
+        row = OfficeTemplate(kind=kind, name=KINDS.get(kind, kind), filename=file.filename or f"{kind}.docx", content=content)
+        session.add(row)
+    else:
+        row.content = content
+        row.filename = file.filename or row.filename
+    await session.commit()
+    return {"kind": kind, "filename": row.filename}
+
+
+@router.post("/leads/{lead_id}/office/{kind}")
+async def generate_office(lead_id: UUID, kind: str, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> Response:
+    await _ensure_templates(session)
+    template = await session.scalar(select(OfficeTemplate).where(OfficeTemplate.kind == kind))
+    if template is None:
+        raise HTTPException(status_code=404, detail="Шаблон не найден")
+    lead = await _lead(session, lead_id)
+    entity = await default_entity(session, lead)
+    quote = await session.scalar(select(ScreenQuote).where(ScreenQuote.lead_id == lead_id, ScreenQuote.is_current.is_(True)))
+    totals = quote.result_data["totals"] if quote else {"without_vat": 0, "vat_amount": 0, "with_vat": 0, "prepay_80": 0, "rest_20": 0}
+    calc = quote.result_data["calc"] if quote else {"size": [0, 0], "pitch": 0, "resolution": [0, 0], "installation": 0, "bom": []}
+    context = {
+        "company": entity_context(entity),
+        "client": client_context(lead.contact),
+        "deal": {
+            "title": lead.title,
+            "number": quote.number if quote else str(lead.application_number or ""),
+            "date": date.today().strftime("%d.%m.%Y"),
+            "address": "уточняется",
+        },
+        "screen": {
+            "size": f"{calc['size'][0]}×{calc['size'][1]}" if quote else "—",
+            "pitch": calc.get("pitch"),
+            "resolution": "×".join(str(item) for item in calc.get("resolution", [])),
+            "brightness": "6500" if calc.get("env") == "outdoor" else "800",
+        },
+        "money": {
+            "without_vat": totals["without_vat"],
+            "vat": totals["vat_amount"],
+            "with_vat": totals["with_vat"],
+            "prepay": totals["prepay_80"],
+            "rest": totals["rest_20"],
+            "installation": calc.get("installation") or 0,
+        },
+        "purchase": [
+            {"name": row["name"], "qty": row["qty"], "cost": row["rub_sum_no_vat"]}
+            for row in calc.get("bom", [])
+        ],
+    }
+    docx = render_docx(template.content, context)
+    filename = f"Medialive {template.name}.docx"
+    return Response(
+        content=docx,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{urlquote(filename)}"},
+    )
+
+
+@router.get("/leads/{lead_id}/office/{kind}.pdf")
+async def generate_office_pdf(lead_id: UUID, kind: str, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> Response:
+    docx_response = await generate_office(lead_id, kind, user, session)
+    pdf = docx_to_pdf(docx_response.body, f"Medialive {kind}")
+    return Response(content=pdf, media_type="application/pdf")
+
+
+@router.post("/leads/{lead_id}/boss", status_code=201)
+async def ask_boss(lead_id: UUID, payload: BossIn, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    lead = await _lead(session, lead_id)
+    message = await record_boss_message(session, lead.id, payload.text)
+    quote = await session.scalar(select(ScreenQuote).where(ScreenQuote.lead_id == lead.id, ScreenQuote.is_current.is_(True)))
+    settings = get_settings()
+    delivered = False
+    if settings.boss_webhook_url and settings.boss_webhook_secret:
+        import hashlib
+        import hmac
+        import json
+
+        import httpx
+
+        body = json.dumps(
+            {
+                "text": payload.text,
+                "deal_id": str(lead.id),
+                "summary": {
+                    "title": lead.title,
+                    "amount_without_vat": str(lead.amount or ""),
+                    "quote": quote.number if quote else None,
+                    "economics": quote.result_data.get("economics") if quote else None,
+                },
+            },
+            ensure_ascii=False,
+        ).encode()
+        signature = hmac.new(settings.boss_webhook_secret.get_secret_value().encode(), body, hashlib.sha256).hexdigest()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                response = await client.post(
+                    settings.boss_webhook_url,
+                    content=body,
+                    headers={"Content-Type": "application/json", "X-Boss-Signature": signature},
+                )
+                response.raise_for_status()
+            delivered = True
+        except httpx.HTTPError:
+            message.status = "failed"
+    await session.commit()
+    return {"id": str(message.id), "status": message.status, "delivered": delivered, "thinking": True}
+
+
+@router.get("/leads/{lead_id}/boss")
+async def boss_thread(lead_id: UUID, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+    rows = list(
+        await session.scalars(select(BossMessage).where(BossMessage.lead_id == lead_id).order_by(BossMessage.created_at))
+    )
+    return {
+        "thinking": boss_is_thinking(rows),
+        "messages": [{"id": str(row.id), "direction": row.direction, "body": row.body, "status": row.status} for row in rows],
+    }
+
+
+@router.get("/integrations/dadata/{inn}")
+async def dadata_party(inn: str, _: CurrentUser) -> dict:
+    settings = get_settings()
+    if not settings.dadata_api_key:
+        raise HTTPException(status_code=422, detail="DADATA_API_KEY не задан")
+    party = await find_party(settings, inn)
+    if party is None:
+        raise HTTPException(status_code=404, detail="Организация не найдена")
+    return party
+
+
+@router.get("/reports/profit")
+async def profit_report(
+    _: CurrentUser,
+    session: AsyncSession = Depends(get_session),
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> dict:
+    rows = list(await session.scalars(select(ScreenQuote).where(ScreenQuote.is_current.is_(True))))
+    planned_profit = sum(int(row.profit_rub) for row in rows)
+    planned_revenue = sum(int(row.total_without_vat) for row in rows)
+    return {
+        "quotes": len(rows),
+        "planned_revenue_without_vat": planned_revenue,
+        "planned_profit": planned_profit,
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+    }

@@ -150,6 +150,10 @@ class Lead(UUIDTimestampMixin, Base):
     lost_reason: Mapped[str | None] = mapped_column(Text)
     contract_signed: Mapped[bool] = mapped_column(Boolean, default=False)
     paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    application_number: Mapped[int | None] = mapped_column(Integer, unique=True, index=True)
+    legal_entity_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("legal_entities.id"), index=True
+    )
     contact: Mapped[Contact | None] = relationship()
     responsible_user: Mapped[User | None] = relationship(foreign_keys=[responsible_user_id])
     activities: Mapped[list["LeadActivity"]] = relationship(
