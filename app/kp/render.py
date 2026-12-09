@@ -22,6 +22,95 @@ def _fmt(value: object) -> str:
     return str(value)
 
 
+def commercial_document(calc: dict, items: list[dict], *, number: str, issued: date, customer: str = "") -> dict:
+    valid = issued + timedelta(days=14)
+    width, height = calc["size"]
+    pitch = calc["pitch"]
+    kind = kp_type(calc["placement"], calc["env"])
+    resolution = calc["resolution"]
+    document = {
+        "output_name": "auto",
+        "kp_type": kind,
+        "kp": {
+            "number": number,
+            "date": issued.strftime("%d.%m.%Y"),
+            "valid_until": valid.strftime("%d.%m.%Y"),
+        },
+        "model": f"ML{pitch:g}".replace(".", ""),
+        "screen_size_mm": [width, height],
+        "contacts": "+7 926 335 39 35  |  info@medialive.ru",
+        "cover": {"image": "assets/cover.jpg", "screen_label": "СВЕТОДИОДНЫЙ ЭКРАН"},
+        "module": {
+            "image": "assets/module.jpg",
+            "title": "Параметры модуля",
+            "params": [
+                ["Шаг пикселя, мм", f"{pitch:g}"],
+                ["Сетка модулей", f"{calc['grid'][0]} × {calc['grid'][1]}"],
+                ["Модулей с ЗИП", str(calc["modules_with_zip"])],
+                ["Управление", calc["processor"].replace("Видеопроцессор ", "").replace("Контроллер ", "")],
+            ],
+        },
+        "additional": {
+            "title": "Дополнительная информация",
+            "params": [
+                ["Тип монтажа", kind],
+                ["Количество модулей", str(calc["modules_with_zip"])],
+                ["Количество БП", str(calc["psu_count"])],
+                ["Количество приемных карт", str(calc["cards"])],
+                ["Управление", calc["processor"].replace("Видеопроцессор ", "").replace("Контроллер ", "")],
+            ],
+        },
+        "screen": {
+            "image": "assets/screen.jpg",
+            "title": "Параметры экрана",
+            "price": calc["screen_price"],
+            "price_label": "Стоимость экрана:",
+            "params": [
+                ["Размер, мм", f"{width} x {height}"],
+                ["Разрешение, пикс", f"{resolution[0]} × {resolution[1]}"],
+                ["Площадь экрана, м^2", f"{calc['area_m2']:g}"],
+                ["Частота обновления, Гц", str(calc["hz"])],
+                ["Яркость, Кд/м^2", "6500" if calc["env"] == "outdoor" else "800"],
+                ["Изготовитель", "MEDIALIVE"],
+                ["Страна", "Россия"],
+            ],
+        },
+        "cost": {
+            "vat_rate": 22,
+            "show_vat_amount": True,
+            "vat_amount_first": True,
+            "total_label": "СТОИМОСТЬ БЕЗ НДС -",
+            "items": items,
+        },
+        "terms": [
+            {"label": term["label"], "text": term["text"]}
+            for term in default_terms(valid.strftime("%d.%m.%Y"))
+        ],
+        "works_pages": ["works_1", "works_2"],
+    }
+    if customer:
+        document["kp"]["for_client"] = customer
+    return document
+
+
+def render_kp_html(document: dict) -> str:
+    from jinja2 import Environment, FileSystemLoader
+
+    from app.kp import make_kp
+
+    cache = ROOT / "build" / "img_cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    make_kp.WARN.clear()
+    context, _totals = make_kp.build_context(document, ROOT / "data", cache)
+    template_env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=True)
+    return template_env.get_template("kp.html.j2").render(**context)
+
+
+def render_kp_pdf(document: dict) -> bytes:
+    html = render_kp_html(document)
+    return HTML(string=html, base_url=str(ROOT / "templates")).write_pdf()
+
+
 def render_quote_html(payload: dict) -> str:
     logo = (ROOT / "assets" / "logo.svg").read_text(encoding="utf-8")
     return env.get_template("kp.html.j2").render(logo=logo, fmt=_fmt, **payload)

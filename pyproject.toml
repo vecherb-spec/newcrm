@@ -22,6 +22,8 @@ dependencies = [
   "weasyprint>=70.0",
   "python-docx>=1.1",
   "docxtpl>=0.19",
+  "pillow>=10",
+  "openpyxl>=3.1",
 ]
 
 [build-system]
@@ -55,6 +57,9 @@ ignore = ["B008"] # FastAPI dependency injection intentionally uses callable def
 [tool.ruff.lint.per-file-ignores]
 # Long Russian strings, price tables and document clauses.
 "app/kp/**" = ["E501"]
+"app/kp/hw_calc.py" = ["E", "F", "I", "UP", "B"]
+"app/kp/make_kp.py" = ["E", "F", "I", "UP", "B"]
+"app/kp/ref/build_catalog.py" = ["E", "F", "I", "UP", "B"]
 "app/modules/kp/**" = ["E501"]
 "app/modules/assistant/**" = ["E501"]
 "app/office/**" = ["E501"]

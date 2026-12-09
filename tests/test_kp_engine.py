@@ -17,7 +17,7 @@ from app.kp.engine import (
     totals_with_vat,
 )
 from app.kp.message import build_cover_text, sanitize_client_text
-from app.kp.render import quote_payload_from_calc, render_quote_html, render_quote_pdf
+from app.kp.render import commercial_document, render_kp_html, render_kp_pdf
 
 
 def test_pitch_code_307_is_p3076() -> None:
@@ -155,9 +155,10 @@ def test_cover_text_rules() -> None:
 
 def test_pdf_contains_commercial_sections_and_not_internal_profit() -> None:
     calc = calculate_hardware(1600, 960, 2.5, env="indoor", rate=82.0, needs_installation=True)
-    totals = quote_totals(build_quote_items(calc))
-    payload = quote_payload_from_calc(calc, totals, number="2026-12-001", issued_on=date(2026, 12, 8), model="ML2.5")
-    html = render_quote_html(payload)
+    document = commercial_document(
+        calc, build_quote_items(calc), number="2026-12-001", issued=date(2026, 12, 8)
+    )
+    html = render_kp_html(document)
     assert "Оборудование" in html
     assert "Работы и услуги" in html
     assert "80%" in html
@@ -165,6 +166,6 @@ def test_pdf_contains_commercial_sections_and_not_internal_profit() -> None:
     assert "более чем на 3%" in html
     assert "Профит" not in html
     assert "закупк" not in html.lower()
-    assert payload["valid_until"] == "22.12.2026"
-    pdf = render_quote_pdf(payload)
+    assert document["kp"]["valid_until"] == "22.12.2026"
+    pdf = render_kp_pdf(document)
     assert pdf.startswith(b"%PDF")

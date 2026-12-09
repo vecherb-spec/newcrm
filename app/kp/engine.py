@@ -7,7 +7,6 @@ rounded to 1 000 ₽ from the net purchase × 1.45.
 from __future__ import annotations
 
 import json
-import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -391,129 +390,90 @@ def calculate_hardware(
     delivery_override: int | None = None,
     use_chef: bool = False,
 ) -> dict:
+    """Official BOM from hw_rules.json and ref/catalog.json (tools/hw_calc.py)."""
+    from app.kp import hw_calc
+
     if screen_count < 1:
         raise ValueError("количество экранов должно быть больше нуля")
-    if placement in {"facade", "outdoor"} and pitch < 5:
-        # Caller may already have substituted P5. Kept as a flag only.
-        pass
-    index = item_index(catalog)
-    area_one = width_mm * height_mm / 1e6
-    small_facade = placement == "facade" and env == "outdoor" and area_one <= 2
-    module = _module(index, pitch, env, hz)
-    flags: list[str] = []
-    nx, ny = width_mm // module["w"], height_mm // module["h"]
-    if nx < 1 or ny < 1:
-        raise ValueError("экран меньше одного модуля")
-    if nx * module["w"] != width_mm or ny * module["h"] != height_mm:
-        flags.append(
-            f"{width_mm}×{height_mm} не кратен модулю {module['w']}×{module['h']}; "
-            f"в расчёте {nx * module['w']}×{ny * module['h']}"
-        )
-        width_mm, height_mm = nx * module["w"], ny * module["h"]
-    modules = nx * ny
-    if env == "indoor":
-        layout = psu_group_layout(nx, ny, 10, (2, 5))
-        psu_name = PSU_INDOOR
-    else:
-        layout = psu_group_layout(nx, ny, 6, (3, 2))
-        psu_name = PSU_OUTDOOR
-    cards = layout["n"]
-    psus = layout["n"]
-    max_px = CARD_LIMIT["max_px"] if hz >= 3840 else CARD_LIMIT["max_px_common"]
-    group_px = layout["gw"] * layout["gh"] * module["rx"] * module["ry"]
-    if group_px > max_px:
-        flags.append("группа БП превышает лимит карты — нужна дополнительная карта")
-    pixels = nx * module["rx"] * ny * module["ry"]
-    series = TB_SERIES if env == "outdoor" or placement in {"window", "facade"} else list(PROCESSORS)
-    processor = _pick_processor(index, pixels * screen_count if False else pixels, series)
-    ports_used = max(1, math.ceil(pixels / PORT_PX))
-    zip_modules_one = math.ceil(modules * ZIP_PCT / 100)
-    modules_order = ceil_to(modules + zip_modules_one, MODULE_ORDER_MULTIPLE)
-    zip_modules = modules_order - modules
-    magnets = MAGNETS_PER_MODULE * modules
-    rows = [
-        _bom_row(index, module["name"], (modules + zip_modules) * screen_count, rate,
-                 f"{modules * screen_count} + {zip_modules * screen_count} ЗИП ({ZIP_PCT}%)"),
-        _bom_row(index, RECEIVING_CARD, cards * screen_count + 1, rate, f"{cards} на экран; + 1 ЗИП на объект"),
-        _bom_row(index, psu_name, psus * screen_count + 1, rate, f"{psus} на экран; + 1 ЗИП на объект"),
-        _bom_row(index, processor, screen_count, rate, f"{pixels} пикс на экран; портов {ports_used}"),
-        _bom_row(index, MAGNET_NAME, magnets * screen_count, rate, f"{MAGNETS_PER_MODULE} на модуль, без ЗИП"),
-        _bom_row(index, PATCH_1M, cards * screen_count, rate, "по числу рабочих приёмных карт"),
-        _bom_row(index, PATCH_10M, ports_used * screen_count, rate, "контроллер → первая карта"),
-        _bom_row(
-            index,
-            POWER_CABLE,
-            ceil_to(psus * screen_count, 20),
+    if catalog is not None:
+        raise ValueError("каталог задаётся файлом ref/catalog.json")
+    rules = hw_calc.load_rules()
+    try:
+        result = hw_calc.calc(
+            int(width_mm),
+            int(height_mm),
+            float(pitch),
+            env,
+            hz,
             rate,
-            f"{psus * screen_count} рабочих БП, заказ кратно 20",
-        ),
-    ]
-    if small_facade:
-        posts = max(0, math.ceil(width_mm / 1000) - 1)
-        pieces = [width_mm, width_mm, height_mm, height_mm] + [height_mm] * posts
-        whips = pack_whips(pieces, 2900)
-        strips = 2 * nx
-        galv = pack_whips([height_mm] * strips, 3000)
-        corners = 4 + 2 * posts
-        profile_usd = PROFILE_2590_RUB / rate
-        rows += [
-            _bom_row(index, PROFILE_2590, whips * screen_count, rate, f"{whips} хлыста по 2,9 м на экран", profile_usd),
-            _bom_row(index, GALVANIZED, galv * screen_count, rate, f"{strips} полос оцинковки"),
-            _bom_row(index, CORNER_2590, corners * screen_count, rate, "уголки каркаса"),
-        ]
-        flags.append("маленький фасад: монолит на профиле 25×90, оцинковка и уголки в закупке")
-    usd_total = round(sum(row["usd_sum"] for row in rows), 2)
-    cost_with_vat = round(usd_total * rate)
-    cost_no_vat = round(sum(row["rub_sum_no_vat"] for row in rows))
-    one_screen_net = cost_no_vat / screen_count
-    price_one = screen_price(one_screen_net)
-    lumps = suggested_lumps(
-        env=env,
-        area=area_one * screen_count,
-        pitch=pitch,
-        placement=placement,
-        needs_installation=needs_installation,
-        small_facade=small_facade,
-    )
-    frame = frame_override if frame_override is not None else lumps["frame"]
-    delivery = delivery_override if delivery_override is not None else lumps["delivery"]
-    if use_chef:
-        work = install_override if install_override is not None else lumps["chef_install"]
-        work_name = "Шеф-монтаж"
+            rules=rules,
+            placement=placement,
+        )
+    except SystemExit as error:
+        raise ValueError(str(error)) from error
+    suggested = result["suggested"]
+    if not needs_installation:
+        installation = 0
+        installation_name = ""
+        delivery = suggested.get("delivery_no_install", suggested["delivery"])
+    elif use_chef:
+        installation = suggested["chef_install"]
+        installation_name = "Шеф-монтаж"
+        delivery = suggested["delivery"]
     else:
-        work = install_override if install_override is not None else lumps["install"]
-        work_name = "Монтаж под ключ" if work else ""
+        installation = suggested["install"]
+        installation_name = "Монтаж"
+        delivery = suggested["delivery"]
+    if install_override is not None:
+        installation = install_override
+        installation_name = installation_name or "Монтаж"
+    if frame_override is not None:
+        frame = frame_override
+    else:
+        frame = suggested["frame"]
+    if delivery_override is not None:
+        delivery = delivery_override
+    if screen_count != 1:
+        for row in result["bom"]:
+            row["qty"] *= screen_count
+            row["usd_sum"] = round(row["usd_sum"] * screen_count, 2)
+            row["rub_sum"] = round(row["rub_sum"] * screen_count)
+            row["rub_sum_no_vat"] = round(row["rub_sum_no_vat"] * screen_count)
+        result["cost_rub"] = round(result["cost_rub"] * screen_count)
+        result["cost_rub_no_vat"] = round(result["cost_rub_no_vat"] * screen_count)
+        result["modules"] *= screen_count
+        result["modules_with_zip"] *= screen_count
+        result["area_m2"] = round(result["area_m2"] * screen_count, 3)
     return {
-        "size": [width_mm, height_mm],
-        "pitch": pitch,
+        "size": result["size"],
+        "pitch": float(pitch),
         "env": env,
         "placement": placement,
         "hz": hz,
         "screen_count": screen_count,
-        "grid": [nx, ny],
-        "modules": modules * screen_count,
-        "modules_with_zip": (modules + zip_modules) * screen_count,
-        "resolution": [nx * module["rx"], ny * module["ry"]],
-        "area_m2": round(area_one * screen_count, 3),
-        "module": module["name"],
-        "processor": processor,
-        "psu": psu_name,
-        "psu_count": psus * screen_count,
-        "cards": cards * screen_count,
-        "rate": rate,
-        "bom": rows,
-        "usd_total": usd_total,
-        "cost_rub": cost_with_vat,
-        "cost_rub_no_vat": cost_no_vat,
-        "screen_price_one": price_one,
-        "screen_price": price_one * screen_count,
-        "suggested": lumps,
+        "grid": result["grid"],
+        "modules": result["modules"],
+        "modules_with_zip": result["modules_with_zip"],
+        "resolution": result["resolution"],
+        "area_m2": result["area_m2"],
+        "module": result["module"],
+        "processor": result["processor"],
+        "psu": result["psu"],
+        "psu_count": result["psu_count"] * (screen_count if screen_count != 1 else 1),
+        "cards": result["card_layout"]["cards"] * (screen_count if screen_count != 1 else 1),
+        "rate": result["rate"],
+        "bom": result["bom"],
+        "usd_total": result["usd_total"],
+        "cost_rub": result["cost_rub"],
+        "cost_rub_no_vat": result["cost_rub_no_vat"],
+        "screen_price_one": result["screen_price"],
+        "screen_price": result["screen_price"] * screen_count,
+        "suggested": suggested,
         "frame": frame,
         "delivery": delivery,
-        "installation": work,
-        "installation_name": work_name,
-        "flags": flags,
-        "small_facade": small_facade,
+        "installation": installation,
+        "installation_name": installation_name,
+        "flags": list(result.get("flags") or []),
     }
 
 

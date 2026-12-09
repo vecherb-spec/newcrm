@@ -18,7 +18,7 @@ from app.kp.engine import (
     quote_totals,
 )
 from app.kp.message import build_cover_text, looks_like_recent_chat
-from app.kp.render import quote_payload_from_calc, render_quote_pdf
+from app.kp.render import commercial_document, render_kp_pdf
 from app.modules.crm.lead_specs.service import sync_lead_amount_from_specs
 from app.modules.crm.models import Contact, Lead
 from app.modules.inbox.models import InboxConversation, InboxMessage
@@ -127,7 +127,14 @@ async def build_calculation(payload: dict) -> dict:
         contractors=int(payload.get("contractors_rub") or 0),
         other=int(payload.get("other_expenses_rub") or 0),
     )
-    return {"calc": calc, "items": items, "totals": totals, "economics": economics}
+    document = commercial_document(calc, items, number="", issued=date.today())
+    return {
+        "calc": calc,
+        "items": items,
+        "totals": totals,
+        "economics": economics,
+        "kp_document": document,
+    }
 
 
 async def save_quote(session: AsyncSession, lead: Lead, payload: dict, issued: date | None = None) -> ScreenQuote:
@@ -148,6 +155,14 @@ async def save_quote(session: AsyncSession, lead: Lead, payload: dict, issued: d
     from app.kp.engine import kp_file_name
 
     filename = kp_file_name(calc["size"][0], calc["size"][1], calc["pitch"], kind)
+    valid = (issued_on + timedelta(days=14)).strftime("%d.%m.%Y")
+    document = built["kp_document"]
+    document["kp"]["number"] = number
+    document["kp"]["date"] = issued_on.strftime("%d.%m.%Y")
+    document["kp"]["valid_until"] = valid
+    from app.kp.engine import default_terms
+
+    document["terms"] = default_terms(valid)
     quote = ScreenQuote(
         lead_id=lead.id,
         version=version,
@@ -175,17 +190,11 @@ async def save_quote(session: AsyncSession, lead: Lead, payload: dict, issued: d
 
 
 def pdf_for_quote(quote: ScreenQuote, *, customer: str = "") -> bytes:
-    data = quote.result_data
-    payload = quote_payload_from_calc(
-        data["calc"],
-        data["totals"],
-        number=quote.number,
-        issued_on=date.today(),
-        model=f"ML{data['calc']['pitch']:g}".replace(".", ""),
-        client_label=customer,
-    )
-    payload["filename"] = quote.filename
-    return render_quote_pdf(payload)
+    document = dict(quote.result_data["kp_document"])
+    document["kp"] = dict(document["kp"])
+    if customer:
+        document["kp"]["for_client"] = customer
+    return render_kp_pdf(document)
 
 
 def cover_for_quote(quote: ScreenQuote, *, client_name: str | None, manager: str, recent: bool) -> str:

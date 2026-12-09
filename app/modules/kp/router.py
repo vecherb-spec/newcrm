@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime
 from urllib.parse import quote as urlquote
 from uuid import UUID
@@ -13,6 +14,17 @@ from app.core.config import get_settings
 from app.core.database import get_session
 from app.integrations.dadata import find_party
 from app.integrations.radist_files import upload_and_send
+from app.kp.catalog_store import (
+    import_json,
+    import_supplier_xlsx,
+    update_price,
+)
+from app.kp.catalog_store import (
+    search as search_catalog,
+)
+from app.kp.catalog_store import (
+    summary as catalog_summary,
+)
 from app.modules.auth.router import CurrentUser
 from app.modules.crm.models import Lead
 from app.modules.kp.models import (
@@ -73,6 +85,11 @@ class BossIn(BaseModel):
     text: str = Field(min_length=1)
 
 
+class PricePatch(BaseModel):
+    name: str = Field(min_length=1)
+    usd: float = Field(ge=0)
+
+
 class EntityIn(BaseModel):
     code: str
     name: str
@@ -90,6 +107,12 @@ class EntityIn(BaseModel):
     director_name: str | None = None
     director_title: str | None = None
     is_default: bool = False
+
+
+def _admin(user: object) -> None:
+    role = getattr(user, "role", None)
+    if str(getattr(role, "value", role)) != "ADMIN":
+        raise HTTPException(status_code=403, detail="Нужна роль администратора")
 
 
 def _public_quote(quote: ScreenQuote) -> dict:
@@ -258,8 +281,7 @@ async def list_entities(_: CurrentUser, session: AsyncSession = Depends(get_sess
 
 @router.post("/settings/legal-entities", status_code=201)
 async def add_entity(payload: EntityIn, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
-    if str(getattr(user.role, "value", user.role)) != "ADMIN":
-        raise HTTPException(status_code=403, detail="Нужна роль администратора")
+    _admin(user)
     entity = LegalEntity(**payload.model_dump())
     session.add(entity)
     await session.commit()
@@ -290,8 +312,7 @@ async def upload_template_file(
     file: UploadFile = File(...),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    if str(getattr(user.role, "value", user.role)) != "ADMIN":
-        raise HTTPException(status_code=403, detail="Нужна роль администратора")
+    _admin(user)
     row = await session.scalar(select(OfficeTemplate).where(OfficeTemplate.kind == kind))
     content = await file.read()
     if row is None:
@@ -411,6 +432,44 @@ async def boss_thread(lead_id: UUID, _: CurrentUser, session: AsyncSession = Dep
         "thinking": boss_is_thinking(rows),
         "messages": [{"id": str(row.id), "direction": row.direction, "body": row.body, "status": row.status} for row in rows],
     }
+
+
+@router.get("/kp/catalog")
+async def catalog_index(user: CurrentUser, q: str = "") -> dict:
+    _admin(user)
+    return {"summary": catalog_summary(), "items": search_catalog(q) if q else []}
+
+
+@router.patch("/kp/catalog")
+async def catalog_price(payload: PricePatch, user: CurrentUser) -> dict:
+    _admin(user)
+    try:
+        update_price(payload.name, payload.usd)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return {"name": payload.name, "usd": payload.usd}
+
+
+@router.post("/kp/catalog/import")
+async def catalog_import(
+    user: CurrentUser,
+    file: UploadFile = File(...),
+    rate: float = 0,
+    rate_date: str = "",
+) -> dict:
+    _admin(user)
+    payload = await file.read()
+    name = (file.filename or "").lower()
+    try:
+        if name.endswith(".json"):
+            return import_json(payload)
+        if name.endswith(".xlsx"):
+            if rate <= 0:
+                raise ValueError("Для xlsx укажите курс rate")
+            return import_supplier_xlsx(payload, rate, rate_date or "импорт")
+        raise ValueError("Нужен файл .json или .xlsx")
+    except (ValueError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.get("/integrations/dadata/{inn}")

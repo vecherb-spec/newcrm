@@ -1,105 +1,133 @@
-<!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <title>КП № {{ number }} — Medialive</title>
-  <style>
-    @page { size: A4; margin: 0; }
-    @font-face { font-family: "PT Sans"; src: url("fonts/PTSans-Regular.ttf"); font-weight: 400; }
-    @font-face { font-family: "PT Sans"; src: url("fonts/PTSans-Bold.ttf"); font-weight: 700; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: "PT Sans", "DejaVu Sans", sans-serif; color: #151324; }
-    .page { position: relative; width: 595pt; height: 842pt; page-break-after: always; overflow: hidden; }
-    .logo svg { width: 100%; height: 100%; }
-    .kicker { position: absolute; left: 60pt; top: 158pt; color: #fff; font-size: 16pt; }
-    .hero { position: absolute; left: 58pt; top: 500pt; color: #fff; font-size: 34pt; font-weight: 700; line-height: 1.15; }
-    .meta { position: absolute; left: 58pt; top: 620pt; color: #fff; font-size: 14pt; }
-    .size { position: absolute; left: 58pt; top: 660pt; color: #867ec3; font-size: 16pt; }
-    .model { position: absolute; left: 58pt; top: 690pt; color: #867ec3; font-size: 22pt; font-weight: 700; }
-    .foot { position: absolute; left: 60pt; top: 780pt; color: #fff; font-size: 12pt; }
-    h1 { margin: 36pt 0 0 46pt; font-size: 18pt; letter-spacing: .08em; }
-    table { width: 470pt; margin: 24pt 0 0 46pt; border-collapse: collapse; }
-    td { padding: 6pt 0; border-bottom: 0.4pt solid #d5d5d5; font-size: 11pt; }
-    td.v { text-align: right; color: #5a5766; }
-    .card { margin: 18pt 46pt; background: #fff; border-radius: 16pt; padding: 8pt 16pt 16pt; }
-    .cost { width: 500pt; margin: 12pt 46pt; border-collapse: collapse; background: #fff; }
-    .cost th { text-align: left; font-size: 11pt; padding: 8pt; border-bottom: 0.6pt solid #151324; }
-    .cost td { font-size: 10pt; padding: 4pt 8pt; border: 0; }
-    .num { text-align: right; }
-    .sub { font-weight: 700; text-align: right; }
-    .totals { margin: 12pt 60pt; background: #fafafa; border-radius: 16pt; padding: 14pt 18pt; }
-    .totals p { margin: 4pt 0; }
-    .terms { position: absolute; left: 46pt; bottom: 36pt; width: 500pt; font-size: 8.5pt; line-height: 1.45; }
-    .works { display: flex; flex-wrap: wrap; gap: 8pt; padding: 80pt 40pt; }
-    .works img { width: 160pt; height: 110pt; object-fit: cover; border-radius: 12pt; }
-  </style>
-</head>
-<body>
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>{{ doc_title }}</title>
+<link rel="stylesheet" href="{{ css_url }}">
+</head><body>
+{%- macro hline(x, y, w, sw, color, op=1) -%}
+<div class="hline" style="left:{{x}}pt;top:{{ y - sw/2 }}pt;width:{{w}}pt;height:{{sw}}pt;background:{{color}};opacity:{{op}}"></div>
+{%- endmacro -%}
+{%- macro logo(x, y, w, h, color, op=1, stroke=0) -%}
+<div class="logo" style="left:{{x}}pt;top:{{y}}pt;width:{{w}}pt;height:{{h}}pt;color:{{color}};opacity:{{op}}">{{ logo_svg | replace('class="logo-svg"', 'class="logo-svg" style="stroke:currentColor;stroke-width:' ~ stroke ~ '"' if stroke else 'class="logo-svg"') | safe }}</div>
+{%- endmacro -%}
+{%- macro ptable(x, y, w, rows, last_sep=False, valcolor='#5a5766', valop=1) -%}
+<div class="ptable" style="left:{{x}}pt;top:{{y}}pt;width:{{w}}pt">
+{%- for r in rows %}
+<div class="row"><span class="lab">{{ r[0] | safe }}</span><span class="val" style="color:{{valcolor}};opacity:{{valop}}">{{ r[1] | safe }}</span>
+{%- if not loop.last or last_sep %}<div class="sep" style="top:{{ 18 - 0.15 }}pt;width:{{w}}pt"></div>{% endif %}</div>
+{%- endfor %}
+</div>
+{%- endmacro -%}
+{%- macro page_header(title) -%}
+<div class="ptitle">{{ title }}</div>
+{{ logo(420, 99, 116, 13.4, '#151324', 0.2) }}
+{{ hline(60, 139.5, 475, 0.5, '#151324') }}
+{%- endmacro -%}
+
+{# ============ PAGE 1: COVER ============ #}
 <section class="page" style="background:#151324">
-  <div class="logo" style="position:absolute;left:60pt;top:48pt;width:160pt;height:20pt;color:#fff">{{ logo | safe }}</div>
-  <div class="kicker">/ Создаем яркие впечатления!</div>
-  <div style="position:absolute;left:60pt;top:210pt;color:#fff;font-size:18pt">Продажа и аренда светодиодных экранов</div>
-  <img src="{{ cover_image }}" style="position:absolute;left:60pt;top:250pt;width:475pt;height:220pt;object-fit:cover;border-radius:16pt" alt="">
-  <div class="hero">КОММЕРЧЕСКОЕ<br>ПРЕДЛОЖЕНИЕ</div>
-  <div class="meta">№ {{ number }} от {{ issued_on }}</div>
-  <div class="size">СВЕТОДИОДНЫЙ ЭКРАН <b>{{ width }} x {{ height }} мм.</b></div>
-  <div class="model">МОДЕЛЬ {{ model }}</div>
-  <div class="foot">{{ contacts }}</div>
+  {{ logo(60, 60, 160, 18.5, '#fff') }}
+  <div class="abs nw pre db" style="right:60pt;top:64.5pt;font-size:14pt;line-height:16.8pt;color:#fff;text-transform:uppercase;text-align:right">{{ cover.slogan }}</div>
+  <div class="abs nw" style="left:60pt;top:158pt;font-size:20pt;line-height:24pt;color:#fff">{{ cover.subtitle }}</div>
+  <img class="img" src="{{ cover.image_url }}" style="left:60pt;top:209pt;width:475pt;height:251pt;border-radius:20pt;object-fit:cover">
+  <div class="abs nw b" style="left:58.6pt;top:491.3pt;font-size:40pt;line-height:48pt;color:#fff">{{ cover.title | safe }}</div>
+  <div class="abs nw pre db" style="left:57.1pt;top:604pt;font-size:16pt;line-height:19.2pt;color:#fff">{% if kp.number %}№ {{ kp.number }} от {{ kp.date }}{% else %}от {{ kp.date }}{% endif %}</div>
+  {% if kp.for_client %}<div class="abs nw pre db" style="left:57.1pt;top:626pt;font-size:13pt;line-height:16pt;color:#fff">{{ kp.for_client }}</div>{% endif %}
+  <div class="abs nw pre db" style="left:58.6pt;top:651pt;font-size:16pt;line-height:19.2pt;color:#867ec3">{{ cover.screen_label }}  <span class="b">{{ cover.size_text }}</span></div>
+  <div class="abs nw pre db" style="left:57pt;top:679pt;font-size:26pt;line-height:31.2pt;color:#867ec3">{{ cover.model_text }}</div>
+  {{ hline(60, 749.5, 475, 0.5, '#fff', 0.5) }}
+  <div class="abs nw pre" style="left:60pt;top:767.7pt;font-size:16pt;line-height:19.2pt;color:#fff">{{ contacts }}</div>
 </section>
 
+{# ============ PAGE 2: MODULE + ADDITIONAL ============ #}
 <section class="page" style="background:#fafafa">
-  <h1>ТЕХНИЧЕСКИЕ ПАРАМЕТРЫ</h1>
-  <div class="card">
-    <h2>Параметры модуля</h2>
-    <table>
-      {% for label, value in module_table %}
-      <tr><td>{{ label }}</td><td class="v">{{ value }}</td></tr>
-      {% endfor %}
-    </table>
-  </div>
+  {{ page_header(tech_title) }}
+  {% set c1 = L.card1 %}
+  <div class="card" style="left:{{c1.x}}pt;top:{{c1.y}}pt;width:504pt;height:{{c1.h}}pt;background:#fff"></div>
+  {% if module.image_url %}<img class="img" src="{{ module.image_url }}" style="left:320pt;top:{{c1.y+86}}pt;width:204pt;height:134pt;object-fit:cover">{% endif %}
+  <div class="cardhead" style="left:{{c1.x}}pt;top:{{c1.y}}pt;width:504pt;height:60pt"></div>
+  <div class="cardtitle" style="left:{{c1.x+32}}pt;top:{{c1.y+22.5}}pt">{{ module.title }}</div>
+  {{ ptable(c1.x+33, c1.y+75.5, 215.1, module.rows) }}
+
+  {% set c2 = L.card2 %}
+  <div class="card" style="left:{{c2.x}}pt;top:{{c2.y}}pt;width:504pt;height:{{c2.h}}pt;background:#fff"></div>
+  {% if additional.image_url %}<img class="img" src="{{ additional.image_url }}" style="left:{{c2.x+274}}pt;top:{{c2.y+84.8}}pt;width:204pt;height:134pt;object-fit:contain">{% endif %}
+  <div class="cardhead" style="left:{{c2.x}}pt;top:{{c2.y}}pt;width:504pt;height:60pt"></div>
+  <div class="cardtitle" style="left:{{c2.x+32}}pt;top:{{c2.y+22.5}}pt">{{ additional.title }}</div>
+  {{ ptable(c2.x+33, c2.y+75.5, 216, additional.rows) }}
+
+  {{ hline(60, 759.5, 475, 0.5, '#151324') }}
+  <div class="abs" style="left:521.28pt;top:775.5pt;width:14pt;height:12pt;color:#151324">{{ arrow_svg | safe }}</div>
 </section>
 
+{# ============ PAGE 3: SCREEN PARAMS + PRICE ============ #}
 <section class="page" style="background:#fff">
-  <h1>ТЕХНИЧЕСКИЕ ПАРАМЕТРЫ</h1>
-  <div class="card">
-    <h2>Параметры экрана</h2>
-    <table>
-      {% for label, value in screen_table %}
-      <tr><td>{{ label }}</td><td class="v">{{ value }}</td></tr>
-      {% endfor %}
-    </table>
-    <p><b>Стоимость экрана:</b> {{ fmt(screen_price) }}</p>
-  </div>
-  <p style="margin-left:46pt">*Предложение составлено: <b>{{ issued_on }}</b><br>
-  Предложение действительно до: <b>{{ valid_until }}</b></p>
+  {{ page_header(tech_title) }}
+  {% set s = L.screen %}
+  <div class="card" style="left:{{s.body_x}}pt;top:{{s.body_y}}pt;width:504pt;height:{{s.body_h}}pt;background:#fafafa"></div>
+  {% if screen.image_url %}<img class="img" src="{{ screen.image_url }}" style="left:360pt;top:262.5pt;width:160pt;height:181.5pt;border-radius:20pt;object-fit:cover">{% endif %}
+  <div class="abs" style="left:360pt;top:{{s.price_y}}pt;width:160pt;height:85pt;background:#fff;border-radius:20pt"></div>
+  <div class="abs" style="left:360pt;top:{{s.price_y}}pt;width:160pt;height:36pt;background:#f3f3f3;border-radius:20pt 20pt 0 0"></div>
+  <div class="abs nw" style="left:375.5pt;top:{{s.price_y+13.5}}pt;font-size:10pt;line-height:12pt">{{ screen.price_label }}</div>
+  <div class="abs nw b" style="right:{{595-476}}pt;top:{{s.price_y+36}}pt;font-size:{{screen.price_size}}pt;line-height:44pt;text-align:right">{{ screen.price_text }}</div>
+  <div class="cardhead" style="left:46pt;top:180pt;width:504pt;height:60pt"></div>
+  <div class="cardtitle" style="left:78pt;top:202.5pt">{{ screen.title }}</div>
+  {{ ptable(79, 255.5, 235.1, screen.rows, True, '#5a5766', 0.96) }}
+  {{ hline(60, s.line_y, 475, 0.5, '#151324') }}
+  <div class="abs nw pre" style="left:60pt;top:{{s.line_y+14.5}}pt;font-size:10pt;line-height:22pt">*Предложение составлено: <span class="b">{{ kp.date }}</span>
+Предложение действительно до: <span class="b">{{ kp.valid_until }}</span></div>
 </section>
 
+{# ============ PAGE 4: COST ============ #}
 <section class="page" style="background:#fafafa">
-  <h1>СТОИМОСТЬ ПРОЕКТА</h1>
-  <table class="cost">
-    <thead><tr><th>№</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">Цена за ед., руб</th><th class="num">Сумма, руб</th></tr></thead>
-    <tbody>
-      {% for group in groups %}
-      <tr><td><b>{{ group.number }}</b></td><td colspan="4"><b>{{ group.title }}</b></td></tr>
-      {% for row in group.rows %}
-      <tr>
-        <td></td><td>{{ row.name }}</td><td class="num">{{ row.qty }}</td><td class="num">{{ row.price }}</td><td class="num">{{ row.sum }}</td>
-      </tr>
-      {% endfor %}
-      <tr><td></td><td></td><td></td><td></td><td class="sub">{{ fmt(group.subtotal) }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <div class="totals">
-    <p><b>СТОИМОСТЬ БЕЗ НДС — {{ fmt(without_vat) }} ₽</b></p>
-    <p>НДС 22% : {{ fmt(vat_amount) }} ₽</p>
-    <p><b>Стоимость с НДС 22% : {{ fmt(with_vat) }} ₽</b></p>
+  {{ page_header(cost.page_title) }}
+  {% set c = L.cost %}
+  <div class="card" style="left:58pt;top:180pt;width:504pt;height:{{c.card_h}}pt;background:#fff"></div>
+  {% for h in cost.headers %}<div class="abs nw db" style="left:{{h[0]}}pt;top:206.5pt;font-size:12pt;line-height:14.4pt">{{ h[1] }}</div>{% endfor %}
+  {{ hline(81.5, 230, 441, 0.3, '#151324') }}
+  <div class="ct">
+  {%- for cell in c.cells %}
+  <div class="cell {{cell.cls}}" style="{{ 'left' if cell.align=='left' else 'right' }}:{{ cell.x if cell.align=='left' else 595-cell.x }}pt;top:{{cell.y}}pt;line-height:{{cell.lh}}pt;font-size:{{cell.fs}}pt;{% if cell.color %}color:{{cell.color}};{% endif %}text-align:{{cell.align}}">{{ cell.html | safe }}</div>
+  {%- endfor %}
   </div>
-  <div class="terms">
-    {% for term in terms %}
-    <div>{% if term.label %}<b>{{ term.label }}</b> {% endif %}{{ term.text }}</div>
-    {% endfor %}
+  <div class="abs" style="left:84pt;top:{{c.box_y}}pt;width:436pt;height:{{c.box_h}}pt;background:#fafafa;border-radius:20pt"></div>
+  {% if cost.summary %}
+  {# Экран без начисления НДС + НДС только на остальное; итог 14pt внизу #}
+  {% for v in cost.summary %}
+  {% if v.style == 'total' %}
+  {{ hline(117, c.box_y+20+loop.index0*26.1+6, 378, 0.3, '#151324') }}
+  <div class="abs nw b" style="left:118pt;top:{{c.box_y+20+loop.index0*26.1+14}}pt;font-size:14pt;line-height:19.6pt;color:#151324">{{ v.label }}</div>
+  <div class="abs nw b" style="right:{{595-438}}pt;top:{{c.box_y+20+loop.index0*26.1+14}}pt;font-size:14pt;line-height:19.6pt;text-align:right;color:#151324">{{ v.value }}</div>
+  {% else %}
+  <div class="abs nw db" style="left:117.5pt;top:{{c.box_y+20+loop.index0*26.1}}pt;font-size:12pt;line-height:26.4pt;color:#787589">{{ v.label }}</div>
+  <div class="abs nw b" style="right:{{595-438}}pt;top:{{c.box_y+21.5+loop.index0*26.1}}pt;font-size:12pt;line-height:26.4pt;text-align:right;color:#151324">{{ v.value }}</div>
+  {{ hline(117.5, c.box_y+46.1+loop.index0*26.1, 378, 0.3, '#d5d5d5') }}
+  {% endif %}
+  {% endfor %}
+  {% else %}
+  <div class="abs nw b" style="left:118pt;top:{{c.box_y+20}}pt;font-size:14pt;line-height:19.6pt">{{ cost.total_label }} {{ cost.total_text }}</div>
+  {{ hline(117, c.box_y+47.5, 378, 0.3, '#151324') }}
+  {% for v in cost.vat_lines %}
+  <div class="abs nw db" style="left:117.5pt;top:{{c.box_y+57.5+loop.index0*26.1}}pt;font-size:12pt;line-height:26.4pt;color:#787589">{{ v[0] }}</div>
+  <div class="abs nw b" style="right:{{595-438}}pt;top:{{c.box_y+59+loop.index0*26.1}}pt;font-size:12pt;line-height:26.4pt;text-align:right;color:#151324">{{ v[1] }}</div>
+  {{ hline(117.5, c.box_y+83.6+loop.index0*26.1, 378, 0.3, '#d5d5d5') }}
+  {% endfor %}
+  {% endif %}
+  {{ hline(60, c.line_y, 475, 0.5, '#151324') }}
+  <div class="abs" style="left:60pt;top:{{c.line_y+16.5}}pt;width:475pt;font-size:8pt;line-height:17.6pt;white-space:pre-wrap;color:#000">
+  {%- for t in terms %}{% if t.label %}<span class="b">{{ t.label }}</span> {% endif %}{{ t.text | safe }}{% if not loop.last %}
+{% endif %}{% endfor -%}
   </div>
 </section>
-</body>
-</html>
+
+{# ============ WORKS PAGES ============ #}
+{% for wp in works_pages %}
+<section class="page" style="background:#151324">
+  <div class="ptitle light">{{ wp.title }}</div>
+  {{ logo(420, 69, 116, 13.4, '#fff', 1, 1.25) }}
+  {{ hline(60, 109.5, 475, 0.5, '#fff') }}
+  {% for ph in wp.photos %}
+  <img class="img" src="{{ ph.url }}" style="left:{{ph.x}}pt;top:{{ph.y}}pt;width:{{ph.w}}pt;height:{{ph.h}}pt;border-radius:20pt;object-fit:cover">
+  {% endfor %}
+</section>
+{% endfor %}
+</body></html>

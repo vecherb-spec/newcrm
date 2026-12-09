@@ -1,0 +1,39 @@
+@font-face{font-family:'Adrianna';src:url('../fonts/Adrianna-Regular.ttf') format('truetype');font-weight:400;font-style:normal}
+@font-face{font-family:'Adrianna';src:url('../fonts/Adrianna-Demibold.ttf') format('truetype');font-weight:600;font-style:normal}
+@font-face{font-family:'Adrianna';src:url('../fonts/Adrianna-Bold.ttf') format('truetype');font-weight:700;font-style:normal}
+/* Adrianna has no ₽ (U+20BD) glyph; Figma fell back to PT Sans for it (glyph metrics match), so we do the same */
+@font-face{font-family:'RubFallback';src:url('../fonts/PTSans-Regular.ttf') format('truetype');font-weight:400 500;unicode-range:U+20BD}
+@font-face{font-family:'RubFallback';src:url('../fonts/PTSans-Bold.ttf') format('truetype');font-weight:600 900;unicode-range:U+20BD}
+@page{size:595pt 842pt;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:595pt;background:#fff}
+body{font-family:'Adrianna','RubFallback',sans-serif;font-weight:400;color:#151324;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;font-kerning:normal;
+  }
+.page{position:relative;width:595pt;height:842pt;overflow:hidden;page-break-after:always;break-after:page}
+.page:last-child{page-break-after:auto;break-after:auto}
+.abs{position:absolute}
+.nw{white-space:nowrap}
+.pre{white-space:pre}
+.b{font-weight:700}.db{font-weight:600}.rg{font-weight:400}
+.hline{position:absolute;height:0}
+.logo{position:absolute;display:block}
+.logo svg{display:block;width:100%;height:100%;overflow:visible}
+.img{position:absolute;overflow:hidden;background-size:cover;background-position:center;background-repeat:no-repeat}
+span.sup{font-size:10pt;font-weight:600;line-height:0;margin-left:.2pt}
+sup{font-size:6pt;font-weight:600;line-height:0;vertical-align:0;position:relative;top:-3.2pt;margin-left:.3pt}
+/* header of pages 2-4 */
+.ptitle{position:absolute;left:58.6pt;top:60pt;width:251.4pt;font-weight:700;font-size:26pt;line-height:31.2pt;color:#151324;opacity:.2}
+.ptitle.light{opacity:1;color:#fff;width:auto;white-space:nowrap}
+/* param tables */
+.ptable{position:absolute}
+.ptable .row{position:relative;height:18pt;font-size:9pt;line-height:18pt}
+.ptable .lab{position:absolute;left:0;top:0;color:#787589;white-space:nowrap}
+.ptable .val{position:absolute;right:0;top:0;font-weight:600;color:#5a5766;white-space:nowrap;text-align:right}
+.ptable .sep{position:absolute;left:0;height:.3pt;background:#d5d5d5}
+.card{position:absolute;border-radius:25pt}
+.cardhead{position:absolute;border-radius:25pt 25pt 0 0;background:#f3f3f3}
+.cardtitle{position:absolute;font-weight:600;font-size:18pt;line-height:21.6pt;white-space:nowrap;color:#151324}
+/* cost table */
+.ct{position:absolute;left:0;top:0;width:595pt;height:842pt;font-size:9pt;color:#787589}
+.ct .cell{position:absolute;white-space:nowrap}

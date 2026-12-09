@@ -249,6 +249,7 @@
         <button @click="section='installations'; loadInstallations()" :class="navClass('installations')" class="block w-full rounded px-3 py-2 text-left">Монтажи</button>
         <button @click="section='projects'; loadProjects()" :class="navClass('projects')" class="block w-full rounded px-3 py-2 text-left">Проекты</button>
         <button x-show="user?.role === 'ADMIN'" @click="section='pipeline-stages'; loadStages()" :class="navClass('pipeline-stages')" class="block w-full rounded px-3 py-2 text-left">Этапы воронки</button>
+        <button x-show="user?.role === 'ADMIN'" @click="section='catalog'; loadCatalog()" :class="navClass('catalog')" class="block w-full rounded px-3 py-2 text-left">Прайс</button>
         <button @click="openPlaceholder('Ассистент')" :class="navClass('placeholder')" class="block w-full rounded px-3 py-2 text-left">Ассистент</button>
       </nav>
       <button @click="openTaskForm()" class="mt-5 w-full rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950">+ Быстрая задача</button>
@@ -624,6 +625,28 @@
         </section>
       </section>
 
+      <section x-show="section==='catalog'" class="max-w-3xl space-y-4">
+        <h1 class="text-2xl font-semibold">Прайс комплектующих</h1>
+        <p class="text-sm text-slate-500" x-text="catalogSummary ? `Модулей: ${catalogSummary.modules}` : ''"></p>
+        <form @submit.prevent="searchCatalog" class="flex gap-2">
+          <input x-model="catalogQuery" placeholder="Название позиции" class="flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm">
+          <button class="rounded bg-cyan-500 px-3 text-sm font-semibold text-slate-950">Найти</button>
+        </form>
+        <div class="divide-y divide-slate-800 rounded-xl border border-slate-800">
+          <template x-for="item in catalogItems" :key="item.name">
+            <form @submit.prevent="saveCatalogPrice(item)" class="flex items-center gap-3 px-3 py-2 text-sm">
+              <span class="min-w-0 flex-1 truncate" x-text="item.name"></span>
+              <input x-model.number="item.usd" type="number" step="0.01" min="0" class="w-28 rounded border border-slate-700 bg-slate-950 px-2 py-1">
+              <button class="text-xs text-cyan-400">Сохранить</button>
+            </form>
+          </template>
+        </div>
+        <form @submit.prevent="importCatalog" class="rounded-xl border border-slate-800 p-4 text-sm">
+          <p class="mb-2 text-slate-400">Импорт catalog.json или прайса xlsx (колонки как в сборке каталога).</p>
+          <input type="file" @change="catalogFile=$event.target.files[0]" accept=".json,.xlsx" class="text-sm">
+          <button class="mt-3 rounded bg-slate-700 px-3 py-1.5">Загрузить</button>
+        </form>
+      </section>
       <section x-show="section==='pipeline-stages'" class="max-w-4xl">
         <header class="mb-5"><h1 class="text-2xl font-semibold">Этапы воронки (amoCRM)</h1><p class="mt-1 text-sm text-slate-500">API: GET /api/v1/leads/stages</p></header>
         <ol class="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-4">
@@ -808,7 +831,8 @@
               <input x-model.number="quoteForm.rate" type="number" step="0.0001" required placeholder="Курс ЦБ, ₽/$" class="rounded border px-2 py-1.5">
               <select x-model="quoteForm.env" class="rounded border px-2 py-1.5"><option value="indoor">Интерьер</option><option value="outdoor">Улица</option></select>
               <select x-model="quoteForm.placement" class="rounded border px-2 py-1.5"><option value="wall">Стена</option><option value="window">Окно</option><option value="facade">Фасад</option><option value="freestanding">Отдельностоящий</option><option value="suspended">Подвес</option><option value="rental">Прокат</option></select>
-              <label class="flex items-center gap-2 text-xs"><input type="checkbox" x-model="quoteForm.needs_installation"> Монтаж</label>
+              <label class="flex items-center gap-2 text-xs"><input type="checkbox" x-model="quoteForm.needs_installation"> Работы</label>
+              <select x-model="quoteForm.work_mode" class="rounded border px-2 py-1.5"><option value="install">Монтаж</option><option value="chef">Шеф-монтаж</option></select>
               <input x-model.number="quoteForm.screen_count" type="number" min="1" class="rounded border px-2 py-1.5" placeholder="Экранов">
               <button class="col-span-2 rounded-lg bg-cyan-600 py-2 font-semibold text-white">Расчёт</button>
             </form>
@@ -1181,7 +1205,8 @@
         async loadDocuments() { const params = new URLSearchParams(); if (this.documentsQuery) params.set('query', this.documentsQuery); if (this.selectedLead?.id) params.set('lead_id', this.selectedLead.id); if (this.selectedProject?.id) params.set('project_id', this.selectedProject.id); this.documents = await this.api(`/documents/documents${params.toString() ? `?${params}` : ''}`); if (!this.projects.length) await this.loadProjects(); if (!this.leads.length) await this.loadLeads(); },
         async generateDocument() { try { const payload = {...this.documentForm, lead_id:this.documentForm.lead_id || null, project_id:this.documentForm.project_id || null}; const doc = await this.api('/documents/documents/generate', this.jsonOptions(payload)); this.documentForm.title=''; await this.loadDocuments(); await this.downloadDocument(doc.id,'pdf'); } catch (error) { this.error = error.message; } },
         async downloadDocument(id, format) { try { const response = await fetch(`/api/v1/documents/documents/${id}/${format}`, {headers:{Authorization:`Bearer ${this.token}`}}); if (!response.ok) throw new Error('Ошибка выгрузки'); const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `document-${id}.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (error) { this.error = error.message; } },
-        quoteForm: {width_mm:3840,height_mm:2080,pitch:'2.5',rate:80,env:'indoor',placement:'wall',needs_installation:true,screen_count:1,hz:3840},
+        quoteForm: {width_mm:3840,height_mm:2080,pitch:'2.5',rate:80,env:'indoor',placement:'wall',needs_installation:true,work_mode:'install',screen_count:1,hz:3840},
+        catalogSummary: null, catalogQuery: '', catalogItems: [], catalogFile: null,
         quoteResult: null, quoteDraft: null, bossMessages: [], bossThinking: false, bossText: '',
         async downloadKp() {
           try {
@@ -1194,7 +1219,8 @@
         },
         async createDealQuote() {
           try {
-            this.quoteResult = await this.api(`/leads/${this.selectedLead.id}/kp`, this.jsonOptions(this.quoteForm));
+            const payload = {...this.quoteForm, use_chef: this.quoteForm.work_mode === 'chef'};
+            this.quoteResult = await this.api(`/leads/${this.selectedLead.id}/kp`, this.jsonOptions(payload));
             if (this.quoteResult.totals) this.dealForm.amount = this.quoteResult.totals.without_vat;
           } catch (error) { this.error = error.message; }
         },
@@ -1210,6 +1236,28 @@
         },
         async createExecution() { try { await this.api(`/leads/${this.selectedLead.id}/execution`, this.jsonOptions({})); } catch (error) { this.error = error.message; } },
         async createPurchase() { try { await this.api(`/leads/${this.selectedLead.id}/purchase`, this.jsonOptions({})); } catch (error) { this.error = error.message; } },
+        async loadCatalog() {
+          try { const data = await this.api('/kp/catalog'); this.catalogSummary = data.summary; this.catalogItems = data.items; }
+          catch (error) { this.error = error.message; }
+        },
+        async searchCatalog() {
+          try { const data = await this.api(`/kp/catalog?q=${encodeURIComponent(this.catalogQuery)}`); this.catalogSummary = data.summary; this.catalogItems = data.items; }
+          catch (error) { this.error = error.message; }
+        },
+        async saveCatalogPrice(item) {
+          try { await this.api('/kp/catalog', this.jsonOptions({name:item.name, usd:item.usd}, 'PATCH')); }
+          catch (error) { this.error = error.message; }
+        },
+        async importCatalog() {
+          try {
+            if (!this.catalogFile) throw new Error('Выберите файл');
+            const body = new FormData();
+            body.append('file', this.catalogFile);
+            const response = await fetch('/api/v1/kp/catalog/import', {method:'POST', headers:{Authorization:`Bearer ${this.token}`}, body});
+            if (!response.ok) throw new Error((await response.json()).detail || 'Ошибка импорта');
+            await this.loadCatalog();
+          } catch (error) { this.error = error.message; }
+        },
         async loadBoss() {
           try { const data = await this.api(`/leads/${this.selectedLead.id}/boss`); this.bossMessages = data.messages; this.bossThinking = data.thinking; }
           catch (error) { this.error = error.message; }

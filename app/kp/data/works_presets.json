@@ -1,0 +1,18 @@
+{
+  "works_1": {
+    "title": "НАШИ РАБОТЫ",
+    "rows": [
+      [{"src": "assets/works/w01_hall_moscow.jpg", "span": 2}, {"src": "assets/works/w05_outdoor_truss.jpg"}],
+      [{"src": "assets/works/w02_conference.jpg"}, {"src": "assets/works/w08_concert.jpg", "span": 2}],
+      [{"src": "assets/works/w06_football.jpg"}, {"src": "assets/works/w03_stage_blue.jpg"}, {"src": "assets/works/w12_awards.jpg"}]
+    ]
+  },
+  "works_2": {
+    "title": "НАШИ РАБОТЫ",
+    "rows": [
+      [{"src": "assets/works/w04_comedy_woman.jpg", "span": 3}],
+      [{"src": "assets/works/w09_alrosa.jpg", "span": 2}, {"src": "assets/works/w10_rfrf.jpg"}],
+      [{"src": "assets/works/w11_expo_mo.jpg"}, {"src": "assets/works/w07_moscow_columns.jpg", "span": 2}]
+    ]
+  }
+}
