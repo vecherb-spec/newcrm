@@ -69,8 +69,10 @@ uvicorn app.main:app --reload
 | `XAI_API_KEY`, `XAI_BASE_URL`, `XAI_MODEL` | Сопроводительный текст КП. База `https://api.x.ai/v1` |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Разбор входящих, если ключ задан |
 | `DADATA_API_KEY` | Подстановка реквизитов по ИНН. Без ключа ручка отвечает 422 |
-| `BOSS_WEBHOOK_URL`, `BOSS_WEBHOOK_SECRET` | Исходящий вопрос Боссу, подпись HMAC-SHA256 в `X-Boss-Signature` |
+| `BOSS_WEBHOOK_URL`, `BOSS_WEBHOOK_SECRET` | Исходящий вопрос. Заголовки `X-Boss-Signature`, `X-Hub-Signature-256: sha256=<hex>` и `Authorization: Bearer` |
+| `BOSS_WEBHOOK_PROXY` | Необязательный HTTPS-прокси только для этого запроса |
 | `ASSISTANT_API_TOKEN` | Входящие ответы и REST ассистента |
+| `ASSISTANT_FEED_KEY` | Ключ `GET /api/assistant/pending?key=`. Пустое значение отключает ручку (404) |
 | `TELEGRAM_WEBHOOK_SECRET`, `MAX_WEBHOOK_SECRET` | Старые вебхуки мессенджеров |
 | `YANDEX_IMAP_USER`, `YANDEX_APP_PASSWORD` | Почта |
 | `VK_GROUP_TOKEN`, `VK_CONFIRMATION_CODE`, `VK_SECRET` | ВКонтакте |
@@ -86,10 +88,12 @@ uvicorn app.main:app --reload
 - `GET /api/assistant/deals/{id}` — сделка и версии КП, включая внутреннюю экономику
 - `PATCH /api/assistant/deals/{id}` — `title`, `status`, `amount`
 - `POST /api/assistant/deals/{id}/calculations` — тело как у `POST /api/v1/leads/{id}/kp`
-- `POST /api/assistant/messages` — `{ "deal_id", "text" }`, ответ в ленту «Спросить Босса»
+- `POST /api/assistant/messages` — `{ "deal_id", "text", "reply_to?" }`. `reply_to` закрывает один вопрос, без него закрываются все открытые вопросы сделки.
+- `GET /api/assistant/pending?key=$ASSISTANT_FEED_KEY` — до 20 неотвеченных вопросов, сначала новые. Заголовки не нужны.
 
-Исходящий вебхук Босса: JSON `{text, deal_id, summary}`. Подпись — hex HMAC-SHA256 тела,
-заголовок `X-Boss-Signature`.
+Исходящий вебхук Босса: JSON `{text, deal_id, summary}`. Подпись — hex HMAC-SHA256 сырого тела
+в `X-Boss-Signature` и `X-Hub-Signature-256: sha256=<hex>`, плюс `Authorization: Bearer`.
+Если push не дошёл, вопрос остаётся `pending`. Поллер забирает его через `GET /pending`.
 
 Расчёт и КП для сотрудника: `POST /api/v1/leads/{id}/kp`, PDF `GET /api/v1/kp/{id}.pdf`,
 превью текста `GET /api/v1/leads/{id}/kp/message`, отправка

@@ -87,6 +87,7 @@ class BossMessage(UUIDTimestampMixin, Base):
     direction: Mapped[str] = mapped_column(String(10))
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    author_name: Mapped[str | None] = mapped_column(String(160))
 
 
 class OfficeTemplate(UUIDTimestampMixin, Base):

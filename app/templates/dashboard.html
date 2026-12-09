@@ -864,7 +864,7 @@
               <template x-for="item in bossMessages" :key="item.id">
                 <article class="rounded-xl border bg-white p-3 text-sm"><p class="text-xs text-slate-500" x-text="item.direction === 'boss' ? 'Босс' : 'Вы'"></p><p x-text="item.body"></p></article>
               </template>
-              <p x-show="bossThinking" class="text-sm text-slate-500">Босс думает…</p>
+              <p x-show="bossThinking" class="text-sm text-slate-500">Босс ответит в течение пары минут</p>
             </div>
             <form @submit.prevent="askBoss" class="flex gap-2"><input x-model="bossText" required class="flex-1 rounded border px-2 py-1.5 text-sm" placeholder="Вопрос"><button class="rounded bg-slate-900 px-3 text-sm text-white">Спросить</button></form>
           </section>
@@ -1005,6 +1005,7 @@
           document.body.classList.toggle('modal-open', open);
         },
         closeDealCard() {
+          this.stopBossPoll();
           this.selectedLead = null;
           this.syncModalScrollLock();
         },
@@ -1258,8 +1259,25 @@
             await this.loadCatalog();
           } catch (error) { this.error = error.message; }
         },
+        bossTimer: null,
+        startBossPoll() {
+          if (this.bossTimer) return;
+          this.bossTimer = setInterval(() => {
+            if (this.dealCardTab === 'boss' && this.selectedLead && this.bossThinking) this.loadBoss();
+          }, 12000);
+        },
+        stopBossPoll() {
+          if (this.bossTimer) clearInterval(this.bossTimer);
+          this.bossTimer = null;
+        },
         async loadBoss() {
-          try { const data = await this.api(`/leads/${this.selectedLead.id}/boss`); this.bossMessages = data.messages; this.bossThinking = data.thinking; }
+          try {
+            const data = await this.api(`/leads/${this.selectedLead.id}/boss`);
+            this.bossMessages = data.messages;
+            this.bossThinking = data.thinking;
+            if (data.thinking) this.startBossPoll();
+            else this.stopBossPoll();
+          }
           catch (error) { this.error = error.message; }
         },
         async askBoss() {

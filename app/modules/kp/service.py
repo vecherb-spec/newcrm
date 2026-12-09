@@ -339,12 +339,42 @@ def client_context(contact: Contact | None) -> dict:
     }
 
 
-async def record_boss_message(session: AsyncSession, lead_id: UUID, body: str) -> BossMessage:
-    message = BossMessage(lead_id=lead_id, direction="user", body=body, status="pending")
+async def record_boss_message(
+    session: AsyncSession,
+    lead_id: UUID,
+    body: str,
+    *,
+    author_name: str | None = None,
+) -> BossMessage:
+    message = BossMessage(
+        lead_id=lead_id,
+        direction="user",
+        body=body,
+        status="pending",
+        author_name=author_name,
+    )
     session.add(message)
     await session.flush()
     return message
 
 
+def reconcile_boss_thread(messages: list[BossMessage]) -> bool:
+    """A question is answered once a later Boss reply exists in the same thread."""
+    ordered = sorted(messages, key=lambda item: (item.created_at, str(item.id)))
+    changed = False
+    for index, message in enumerate(ordered):
+        if message.direction != "user" or message.status == "answered":
+            continue
+        stamp = (message.created_at, str(message.id))
+        has_reply = any(
+            other.direction == "boss" and (other.created_at, str(other.id)) > stamp
+            for other in ordered[index + 1 :]
+        )
+        if has_reply:
+            message.status = "answered"
+            changed = True
+    return changed
+
+
 def boss_is_thinking(messages: list[BossMessage]) -> bool:
-    return bool(messages) and messages[-1].direction == "user" and messages[-1].status == "pending"
+    return any(item.direction == "user" and item.status in {"pending", "failed"} for item in messages)

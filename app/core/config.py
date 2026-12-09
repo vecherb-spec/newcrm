@@ -29,7 +29,9 @@ class Settings(BaseSettings):
     dadata_api_key: SecretStr | None = None
     boss_webhook_url: str | None = None
     boss_webhook_secret: SecretStr | None = None
+    boss_webhook_proxy: str | None = None
     assistant_api_token: SecretStr | None = None
+    assistant_feed_key: SecretStr | None = None
     admin_email: str | None = None
     admin_password: SecretStr | None = None
     admin_full_name: str = "Администратор"

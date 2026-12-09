@@ -47,6 +47,7 @@ from app.modules.kp.service import (
     moscow_is_late,
     pdf_for_quote,
     recent_dialog,
+    reconcile_boss_thread,
     record_boss_message,
     save_quote,
 )
@@ -381,16 +382,15 @@ async def generate_office_pdf(lead_id: UUID, kind: str, user: CurrentUser, sessi
 
 
 @router.post("/leads/{lead_id}/boss", status_code=201)
-async def ask_boss(lead_id: UUID, payload: BossIn, _: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
+async def ask_boss(lead_id: UUID, payload: BossIn, user: CurrentUser, session: AsyncSession = Depends(get_session)) -> dict:
     lead = await _lead(session, lead_id)
-    message = await record_boss_message(session, lead.id, payload.text)
+    message = await record_boss_message(session, lead.id, payload.text, author_name=user.full_name)
     quote = await session.scalar(select(ScreenQuote).where(ScreenQuote.lead_id == lead.id, ScreenQuote.is_current.is_(True)))
     settings = get_settings()
     delivered = False
     if settings.boss_webhook_url and settings.boss_webhook_secret:
         import hashlib
         import hmac
-        import json
 
         import httpx
 
@@ -407,20 +407,36 @@ async def ask_boss(lead_id: UUID, payload: BossIn, _: CurrentUser, session: Asyn
             },
             ensure_ascii=False,
         ).encode()
-        signature = hmac.new(settings.boss_webhook_secret.get_secret_value().encode(), body, hashlib.sha256).hexdigest()
+        secret = settings.boss_webhook_secret.get_secret_value()
+        signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        client_kwargs: dict[str, object] = {"timeout": 15}
+        if settings.boss_webhook_proxy:
+            client_kwargs["proxy"] = settings.boss_webhook_proxy
         try:
-            async with httpx.AsyncClient(timeout=15) as client:
+            async with httpx.AsyncClient(**client_kwargs) as client:
                 response = await client.post(
                     settings.boss_webhook_url,
                     content=body,
-                    headers={"Content-Type": "application/json", "X-Boss-Signature": signature},
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-Boss-Signature": signature,
+                        "X-Hub-Signature-256": f"sha256={signature}",
+                        "Authorization": f"Bearer {secret}",
+                    },
                 )
                 response.raise_for_status()
             delivered = True
-        except httpx.HTTPError:
-            message.status = "failed"
+        except Exception:
+            # The question stays pending so the pull feed can deliver it.
+            delivered = False
     await session.commit()
-    return {"id": str(message.id), "status": message.status, "delivered": delivered, "thinking": True}
+    return {
+        "id": str(message.id),
+        "status": message.status,
+        "delivered": delivered,
+        "thinking": True,
+        "notice": "Босс ответит в течение пары минут",
+    }
 
 
 @router.get("/leads/{lead_id}/boss")
@@ -428,6 +444,8 @@ async def boss_thread(lead_id: UUID, _: CurrentUser, session: AsyncSession = Dep
     rows = list(
         await session.scalars(select(BossMessage).where(BossMessage.lead_id == lead_id).order_by(BossMessage.created_at))
     )
+    if reconcile_boss_thread(rows):
+        await session.commit()
     return {
         "thinking": boss_is_thinking(rows),
         "messages": [{"id": str(row.id), "direction": row.direction, "body": row.body, "status": row.status} for row in rows],
