@@ -73,6 +73,9 @@ class CalcIn(BaseModel):
     delivery_override: int | None = None
     contractors_rub: int = 0
     other_expenses_rub: int = 0
+    module: str | None = None
+    construction: str | None = None
+    video_inputs: int = Field(default=1, ge=1, le=128)
 
 
 class SendIn(BaseModel):
@@ -130,6 +133,7 @@ def _public_quote(quote: ScreenQuote) -> dict:
         "calc": {key: data["calc"][key] for key in data["calc"] if key != "bom"},
         "bom": data["calc"]["bom"],
         "flags": data["calc"]["flags"],
+        "input": quote.input_data,
     }
 
 
@@ -138,6 +142,42 @@ async def _lead(session: AsyncSession, lead_id: UUID) -> Lead:
     if lead is None:
         raise HTTPException(status_code=404, detail="Сделка не найдена")
     return lead
+
+
+@router.get("/kp/screen-options")
+async def screen_options(_: CurrentUser) -> dict:
+    from pathlib import Path
+
+    from app.kp.engine import module_passport
+    from app.kp.hw_calc import cbr_rate, load_rules
+
+    rules = load_rules()
+    catalog = json.loads(Path(rules["catalog"]).read_text(encoding="utf-8"))
+    rate, rate_date = cbr_rate(rules)
+    modules = []
+    for item in catalog.get("modules") or []:
+        passport = module_passport(item["name"])
+        modules.append(
+            {
+                "name": item["name"],
+                "env": item.get("env"),
+                "pitch": item.get("pitch"),
+                "hz": item.get("hz"),
+                "w": item.get("w"),
+                "h": item.get("h"),
+                "usd": item.get("usd"),
+                "led": passport.get("led"),
+                "brightness_nit": passport.get("brightness_nit"),
+                "ip": passport.get("ip"),
+                "scan": passport.get("scan"),
+                "module_resolution": passport.get("resolution"),
+            }
+        )
+    return {
+        "modules": modules,
+        "rate": {"value": rate, "date": rate_date, "markup_pct": 0},
+        "brightness_by_env": rules.get("brightness") or {},
+    }
 
 
 @router.post("/kp/preview")
@@ -482,9 +522,7 @@ async def catalog_import(
         if name.endswith(".json"):
             return import_json(payload)
         if name.endswith(".xlsx"):
-            if rate <= 0:
-                raise ValueError("Для xlsx укажите курс rate")
-            return import_supplier_xlsx(payload, rate, rate_date or "импорт")
+            return import_supplier_xlsx(payload, rate, rate_date or "импорт", filename=file.filename or "price.xlsx")
         raise ValueError("Нужен файл .json или .xlsx")
     except (ValueError, json.JSONDecodeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

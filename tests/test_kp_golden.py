@@ -43,6 +43,55 @@ def test_indoor_3840x2080_p25_matches_hw_calc() -> None:
     assert magnets["qty"] == 630
 
 
+def test_window_640x3040_outdoor_p25_is_documented_not_forced() -> None:
+    """Окно 640×3040 P2,5, монолит, TB. Цифры движка на курсе 83.7995, не целевые 240 000."""
+    from app.kp.engine import build_quote_items, quote_totals
+
+    hardware = calculate_hardware(
+        640,
+        3040,
+        2.5,
+        env="outdoor",
+        placement="window",
+        rate=83.7995,
+        use_chef=True,
+        construction="monolith",
+    )
+    assert hardware["grid"] == [2, 19]
+    assert hardware["modules"] == 38
+    assert hardware["zip"]["modules"] == 2
+    assert hardware["zip"]["receiving_cards"] == 1
+    assert hardware["zip"]["psu"] == 1
+    assert hardware["psu_count"] == 7
+    assert "300W" in hardware["psu"]
+    assert hardware["processor"] == "Контроллер Novastar TB10 PLUS"
+    assert hardware["screen_price"] == 174_000
+    assert hardware["frame"] == 10_000
+    assert hardware["installation"] == 20_000
+    assert hardware["installation_name"] == "Шеф-монтаж"
+    assert hardware["delivery"] == 10_000
+    totals = quote_totals(build_quote_items(hardware))
+    assert totals["without_vat"] == 214_000
+    assert totals["without_vat"] != 240_000
+
+
+def test_eight_inputs_use_h_series_and_leave_the_golden_screen() -> None:
+    plain = calc(3840, 2080, 2.5, "indoor", rate=83.7995)
+    many = calc(3840, 2080, 2.5, "indoor", rate=83.7995, video_inputs=8)
+    assert plain["processor"] == "Видеопроцессор Novastar VC2"
+    assert plain["screen_price"] == 369_000
+    assert many["processor"] == "Novastar H2 процессор"
+    assert any(row["name"].startswith("Novastar H входные") and row["qty"] == 2 for row in many["bom"])
+
+
+def test_outdoor_p25_7680_module_price_in_p10_catalog() -> None:
+    catalog = json.loads((ROOT / "ref" / "catalog.json").read_text(encoding="utf-8"))
+    module = next(item for item in catalog["modules"] if item["name"] == "Светодиодный модуль Dahua уличный P2.5 320X160 7680 Hz")
+    assert module["usd"] == 34.94
+    assert module["pitch"] == 2.5
+    assert module["hz"] == 7680
+
+
 def test_work_mode_is_chosen_by_the_request() -> None:
     install = calculate_hardware(3840, 2080, 2.5, env="indoor", rate=83.7995, use_chef=False)
     chef = calculate_hardware(3840, 2080, 2.5, env="indoor", rate=83.7995, use_chef=True)

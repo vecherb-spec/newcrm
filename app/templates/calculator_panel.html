@@ -1,0 +1,167 @@
+<section class="space-y-4 text-sm">
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <h2 class="text-base font-semibold">1. Размер экрана</h2>
+    <p class="mt-1 text-xs text-slate-500">Ширина с шагом 320 мм, высота с шагом 160 мм. Пропорция подгоняет высоту.</p>
+    <div class="mt-3 grid gap-3 md:grid-cols-[1fr_auto]">
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs text-slate-500">Ширина, мм
+          <input x-model.number="calcForm.width_mm" type="number" min="320" step="320" class="mt-1 w-full rounded border px-3 py-2">
+        </label>
+        <label class="text-xs text-slate-500">Высота, мм
+          <input x-model.number="calcForm.height_mm" type="number" min="160" step="160" class="mt-1 w-full rounded border px-3 py-2">
+        </label>
+      </div>
+      <div>
+        <p class="text-xs text-slate-500">Пропорции</p>
+        <div class="mt-1 grid grid-cols-2 gap-2">
+          <button type="button" @click="fitCalcRatio(16/9)" class="rounded border px-3 py-2">16:9</button>
+          <button type="button" @click="fitCalcRatio(4/3)" class="rounded border px-3 py-2">4:3</button>
+          <button type="button" @click="fitCalcRatio(21/9)" class="rounded border px-3 py-2">21:9</button>
+          <button type="button" @click="fitCalcRatio(1)" class="rounded border px-3 py-2">1:1</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <h2 class="text-base font-semibold">2. Модуль и конструкция</h2>
+    <div class="mt-3 grid gap-4 lg:grid-cols-2">
+      <div>
+        <p class="text-xs font-medium text-slate-500">Модуль из прайса p10</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <label class="text-xs"><input type="radio" value="indoor" x-model="calcForm.env" @change="onCalcEnv()" class="mr-1">Интерьер</label>
+          <label class="text-xs"><input type="radio" value="outdoor" x-model="calcForm.env" @change="onCalcEnv()" class="mr-1">Улица</label>
+        </div>
+        <select x-model="calcForm.module" class="mt-2 w-full rounded border px-3 py-2">
+          <option value="">Выберите модуль</option>
+          <template x-for="item in filteredModules()" :key="item.name">
+            <option :value="item.name" x-text="moduleLabel(item)"></option>
+          </template>
+        </select>
+        <div x-show="selectedModule()" class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-6">
+          <span class="text-slate-500">Шаг:</span> <b x-text="selectedModule() ? ('P' + String(selectedModule().pitch).replace('.', ',')) : ''"></b>
+          · <span class="text-slate-500">Частота:</span> <b x-text="selectedModule()?.hz ? selectedModule().hz + ' Гц' : '—'"></b>
+          · <span class="text-slate-500">Тип:</span> <b x-text="selectedModule()?.led || '—'"></b><br>
+          <span class="text-slate-500">Яркость:</span> <b x-text="selectedModule()?.brightness_nit || 'по паспорту модуля'"></b>
+          · <span class="text-slate-500">IP:</span> <b x-text="selectedModule()?.ip || '—'"></b>
+          · <span class="text-slate-500">Сканирование:</span> <b x-text="selectedModule()?.scan || '—'"></b><br>
+          <span class="text-slate-500">Закупка:</span> <b x-text="selectedModule() ? ('$' + Number(selectedModule().usd).toFixed(2)) : ''"></b>
+          <span class="text-slate-400"> за модуль, без отдельного ввода яркости</span>
+        </div>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <p class="text-xs font-medium text-slate-500">Конструкция</p>
+          <div class="mt-2 flex flex-col gap-1 text-xs">
+            <label><input type="radio" value="monolith" x-model="calcForm.construction" class="mr-1">Монолитный</label>
+            <label><input type="radio" value="cabinet" x-model="calcForm.construction" class="mr-1">Кабинетный</label>
+            <label><input type="radio" value="frontal" x-model="calcForm.construction" class="mr-1">Фронтальный</label>
+          </div>
+          <p class="mt-1 text-xs text-slate-400">Кабинет и профиль подбираются правилами, размер кабинета вручную не задаётся.</p>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">Куда ставим</p>
+          <select x-model="calcForm.placement" class="mt-1 w-full rounded border px-3 py-2">
+            <option value="wall">Стена</option>
+            <option value="window">Окно</option>
+            <option value="facade">Фасад</option>
+            <option value="freestanding">Отдельностоящий</option>
+            <option value="suspended">Подвес</option>
+          </select>
+        </div>
+        <label class="block text-xs text-slate-500">Видеовходов
+          <input x-model.number="calcForm.video_inputs" type="number" min="1" max="128" class="mt-1 w-full rounded border px-3 py-2">
+        </label>
+        <p class="text-xs text-slate-400">8 и больше — серия H. Окно и фасад — серия TB. Иначе VC по нагрузке.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <h2 class="text-base font-semibold">3. Работы и курс</h2>
+    <div class="mt-3 grid gap-3 md:grid-cols-4">
+      <label class="text-xs text-slate-500">Работы
+        <select x-model="calcForm.work_mode" class="mt-1 w-full rounded border px-3 py-2">
+          <option value="install">Монтаж</option>
+          <option value="chef">Шеф-монтаж</option>
+          <option value="none">Без работ</option>
+        </select>
+      </label>
+      <label class="text-xs text-slate-500">Одинаковых экранов
+        <input x-model.number="calcForm.screen_count" type="number" min="1" class="mt-1 w-full rounded border px-3 py-2">
+      </label>
+      <label class="text-xs text-slate-500">Курс ЦБ, ₽/$, без надбавки
+        <input x-model.number="calcForm.rate" type="number" step="0.0001" min="1" class="mt-1 w-full rounded border px-3 py-2">
+      </label>
+      <div class="text-xs text-slate-500">
+        <p>Дата курса</p>
+        <p class="mt-2 font-medium text-slate-800" x-text="calcRate?.date || '—'"></p>
+      </div>
+    </div>
+    <div class="mt-3 flex flex-wrap items-end gap-2">
+      <label class="min-w-[220px] flex-1 text-xs text-slate-500">Сделка
+        <select x-model="calcLeadId" class="mt-1 w-full rounded border px-3 py-2">
+          <option value="">Не выбрана</option>
+          <template x-for="lead in leads" :key="lead.id">
+            <option :value="lead.id" x-text="lead.title"></option>
+          </template>
+        </select>
+      </label>
+      <button type="button" @click="previewCalc()" class="rounded-lg bg-cyan-600 px-4 py-2 font-semibold text-white">Рассчитать</button>
+      <button type="button" @click="saveCalcToDeal()" class="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">Сохранить в сделку</button>
+    </div>
+  </div>
+
+  <div x-show="calcPreview" class="space-y-3">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Раскладка</p><p class="text-lg font-semibold" x-text="calcPreview ? (calcPreview.calc.grid[0] + ' × ' + calcPreview.calc.grid[1] + ' мод.') : ''"></p><p class="text-xs text-slate-500" x-text="calcPreview ? (calcPreview.calc.resolution[0] + ' × ' + calcPreview.calc.resolution[1] + ' px') : ''"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Модули</p><p class="text-lg font-semibold" x-text="calcPreview ? (calcPreview.calc.modules_with_zip + ' шт') : ''"></p><p class="text-xs text-slate-500" x-text="calcPreview ? (calcPreview.calc.modules + ' + ' + (calcPreview.calc.zip?.modules || 0) + ' ЗИП') : ''"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">БП и карты</p><p class="text-lg font-semibold" x-text="calcPreview ? (calcPreview.calc.psu_count + ' БП · ' + calcPreview.calc.cards + ' карт') : ''"></p><p class="text-xs text-slate-500" x-text="calcPreview ? ('ЗИП +' + (calcPreview.calc.zip?.psu || 0) + ' БП +' + (calcPreview.calc.zip?.receiving_cards || 0) + ' карта') : ''"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Площадь</p><p class="text-lg font-semibold" x-text="calcPreview ? (calcPreview.calc.area_m2 + ' м²') : ''"></p><p class="text-xs text-slate-500" x-text="calcPreview ? (calcPreview.calc.size[0] + ' × ' + calcPreview.calc.size[1] + ' мм') : ''"></p></article>
+    </div>
+    <div class="rounded-xl border bg-white p-4">
+      <p><span class="text-slate-500">Модуль:</span> <span x-text="calcPreview?.calc?.module"></span></p>
+      <p><span class="text-slate-500">Яркость модуля:</span> <span x-text="calcPreview?.calc?.brightness_nit || '—'"></span> · <span class="text-slate-500">светодиод</span> <span x-text="calcPreview?.calc?.led || '—'"></span></p>
+      <p><span class="text-slate-500">Блок питания:</span> <span x-text="calcPreview?.calc?.psu"></span></p>
+      <p><span class="text-slate-500">Контроллер:</span> <span x-text="calcPreview?.calc?.processor"></span></p>
+      <p x-show="calcPreview?.calc?.cabinets"><span class="text-slate-500">Кабинеты:</span> <span x-text="calcPreview?.calc?.cabinets ? (calcPreview.calc.cabinets.count + ' × ' + calcPreview.calc.cabinets.name) : ''"></span></p>
+      <template x-for="row in profileLines()" :key="row.name">
+        <p><span class="text-slate-500">Профиль:</span> <span x-text="row.qty + ' × ' + row.name"></span> <span class="text-slate-400" x-text="row.note"></span></p>
+      </template>
+      <p x-show="calcPreview && !profileLines().length" class="text-slate-500">Каркас в КП — строка по таблице, не отдельный хлыст.</p>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Экран, клиенту</p><p class="text-lg font-semibold" x-text="money(calcPreview?.calc?.screen_price)"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Каркас</p><p class="text-lg font-semibold" x-text="money(calcPreview?.calc?.frame)"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500" x-text="calcPreview?.calc?.installation_name || 'Работы'"></p><p class="text-lg font-semibold" x-text="money(calcPreview?.calc?.installation)"></p></article>
+      <article class="rounded-xl border bg-white p-3"><p class="text-xs text-slate-500">Доставка</p><p class="text-lg font-semibold" x-text="money(calcPreview?.calc?.delivery)"></p></article>
+    </div>
+    <div class="grid gap-3 md:grid-cols-2">
+      <article class="rounded-xl border bg-white p-4">
+        <p class="text-xs uppercase tracking-wide text-slate-500">Клиенту</p>
+        <p class="mt-1 text-xl font-semibold" x-text="money(calcPreview?.totals?.without_vat)"></p>
+        <p class="text-xs text-slate-500">без НДС</p>
+        <p class="mt-2">С НДС: <b x-text="money(calcPreview?.totals?.with_vat)"></b></p>
+      </article>
+      <article class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <p class="text-xs uppercase tracking-wide text-amber-800">Только для менеджера</p>
+        <p class="mt-1">Закупка: <b x-text="money(calcPreview?.economics?.purchase_rub)"></b></p>
+        <p>Профит: <b x-text="money(calcPreview?.economics?.profit_rub)"></b></p>
+        <p class="text-xs text-amber-900">Маржа <span x-text="calcPreview?.economics?.margin_percent"></span>% · наценка <span x-text="calcPreview?.economics?.markup_percent"></span>%. В PDF и клиенту не попадает.</p>
+      </article>
+    </div>
+    <div class="overflow-hidden rounded-xl border bg-white">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500"><tr><th class="px-3 py-2">Позиция закупки</th><th>Кол-во</th><th>Сумма, ₽ с НДС</th></tr></thead>
+        <tbody>
+          <template x-for="row in (calcPreview?.calc?.bom || [])" :key="row.name">
+            <tr class="border-t"><td class="px-3 py-2"><span x-text="row.name"></span><span class="block text-slate-400" x-text="row.note"></span></td><td x-text="row.qty"></td><td x-text="money(row.rub_sum)"></td></tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <ul class="list-disc pl-5 text-xs text-slate-500">
+      <template x-for="flag in (calcPreview?.calc?.flags || [])" :key="flag"><li x-text="flag"></li></template>
+    </ul>
+  </div>
+</section>

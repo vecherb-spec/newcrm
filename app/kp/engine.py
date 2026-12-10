@@ -7,11 +7,9 @@ rounded to 1 000 ₽ from the net purchase × 1.45.
 from __future__ import annotations
 
 import json
-from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-CATALOG_PATH = ROOT / "data" / "catalog.json"
 
 SCREEN_MARKUP = 1.45
 SCREEN_ROUND = 1000
@@ -271,9 +269,10 @@ def payment_split(with_vat: int) -> tuple[int, int]:
     return prepay, with_vat - prepay
 
 
-@lru_cache
 def load_catalog() -> dict:
-    return json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    from app.kp.catalog_store import load
+
+    return load()
 
 
 def item_index(catalog: dict | None = None) -> dict[str, dict]:
@@ -373,6 +372,28 @@ def _bom_row(index: dict[str, dict], name: str, qty: int, rate: float, note: str
     return row
 
 
+def resolve_construction(construction: str | None, env: str, placement: str) -> tuple[str | None, bool]:
+    """монолит / кабинетный (задняя крышка) / фронтальный. Пустое значение оставляет прежний подбор hw_calc."""
+    kind = (construction or "").strip().lower()
+    if kind in ("", "auto"):
+        return None, False
+    if kind in ("cabinet", "кабинетный"):
+        return "cabinet_960", True
+    if kind in ("frontal", "фронтальный"):
+        if env == "indoor" and placement not in ("window", "facade"):
+            return "cabinet_640", False
+        return "cabinet_960", False
+    return "monolith", False
+
+
+def module_passport(name: str) -> dict:
+    path = Path(__file__).parent / "data" / "module_specs.json"
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return dict((data.get("modules") or {}).get(name) or {})
+
+
 def calculate_hardware(
     width_mm: int,
     height_mm: int,
@@ -389,6 +410,9 @@ def calculate_hardware(
     frame_override: int | None = None,
     delivery_override: int | None = None,
     use_chef: bool = False,
+    module: str | None = None,
+    construction: str | None = None,
+    video_inputs: int = 1,
 ) -> dict:
     """Official BOM from hw_rules.json and ref/catalog.json (tools/hw_calc.py)."""
     from app.kp import hw_calc
@@ -398,6 +422,16 @@ def calculate_hardware(
     if catalog is not None:
         raise ValueError("каталог задаётся файлом ref/catalog.json")
     rules = hw_calc.load_rules()
+    module_name = (module or "").strip() or None
+    if module_name:
+        catalog_data = json.loads(Path(rules["catalog"]).read_text(encoding="utf-8"))
+        chosen = next((item for item in catalog_data["modules"] if item["name"] == module_name), None)
+        if chosen is None:
+            raise ValueError(f"модуля нет в прайсе: {module_name}")
+        pitch = float(chosen["pitch"])
+        hz = int(chosen.get("hz") or hz)
+        env = "outdoor" if chosen.get("env") == "Улица" else "indoor"
+    mount, rear_cover = resolve_construction(construction, env, placement)
     try:
         result = hw_calc.calc(
             int(width_mm),
@@ -407,7 +441,11 @@ def calculate_hardware(
             hz,
             rate,
             rules=rules,
+            module=module_name,
+            mount=mount,
             placement=placement,
+            video_inputs=int(video_inputs or 1),
+            rear_cover=rear_cover,
         )
     except SystemExit as error:
         raise ValueError(str(error)) from error
@@ -444,6 +482,17 @@ def calculate_hardware(
         result["modules"] *= screen_count
         result["modules_with_zip"] *= screen_count
         result["area_m2"] = round(result["area_m2"] * screen_count, 3)
+    passport = module_passport(result["module"])
+    zip_info = dict(result.get("zip") or {})
+    if screen_count != 1:
+        for key in ("modules", "receiving_cards", "psu"):
+            if key in zip_info:
+                zip_info[key] = int(zip_info[key]) * screen_count
+    profile = [
+        row
+        for row in result["bom"]
+        if any(word in row["name"].lower() for word in ("профил", "оцинк", "уголок"))
+    ]
     return {
         "size": result["size"],
         "pitch": float(pitch),
@@ -474,6 +523,17 @@ def calculate_hardware(
         "installation": installation,
         "installation_name": installation_name,
         "flags": list(result.get("flags") or []),
+        "zip": zip_info,
+        "mount": result.get("mount"),
+        "construction": construction or "auto",
+        "video_inputs": int(video_inputs or 1),
+        "brightness_nit": passport.get("brightness_nit"),
+        "led": passport.get("led"),
+        "ip": passport.get("ip"),
+        "scan": passport.get("scan"),
+        "module_usd": next((row["usd"] for row in result["bom"] if row["name"] == result["module"]), None),
+        "profile": profile,
+        "cabinets": result.get("cabinets"),
     }
 
 

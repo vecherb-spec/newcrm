@@ -22,6 +22,11 @@ services:
   backend:
     build: .
     env_file: .env
+    environment:
+      CATALOG_PATH: /srv/app/storage/catalog/catalog.json
+      PRICE_HISTORY_DIR: /srv/app/storage/catalog/history
+    volumes:
+      - catalog_data:/srv/app/storage/catalog
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:8000"
     depends_on:
@@ -34,6 +39,11 @@ services:
     build: .
     command: arq app.worker.WorkerSettings
     env_file: .env
+    environment:
+      CATALOG_PATH: /srv/app/storage/catalog/catalog.json
+      PRICE_HISTORY_DIR: /srv/app/storage/catalog/history
+    volumes:
+      - catalog_data:/srv/app/storage/catalog
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,3 +53,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  catalog_data:

@@ -487,47 +487,13 @@
         </div>
       </section>
 
-      <section x-show="section==='engineering'">
+      <section x-show="section==='engineering'" class="max-w-5xl">
         <header class="mb-6">
           <p class="text-xs uppercase tracking-widest text-cyan-500">Расчеты для КП</p>
-          <h1 class="text-2xl font-semibold">Расчет LED-экрана</h1>
+          <h1 class="text-2xl font-semibold">Расчёт LED-экрана</h1>
+          <p class="mt-1 text-sm text-slate-500">Тот же экран, что в сделке. Считает правила CRM: прайс p10, наценка ×1,45, курс ЦБ без надбавки.</p>
         </header>
-        <div class="grid grid-cols-[380px_minmax(0,1fr)] gap-5">
-          <form @submit.prevent="calculateScreen" class="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h2 class="text-sm font-semibold">Исходные параметры</h2>
-            <div class="mt-4 grid grid-cols-2 gap-3">
-              <label class="text-xs text-slate-500">Ширина, м<input x-model.number="calculationInput.width_m" type="number" step="0.01" min="0.01" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Высота, м<input x-model.number="calculationInput.height_m" type="number" step="0.01" min="0.01" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Шаг пикселя, мм<input x-model.number="calculationInput.pitch_mm" type="number" step="0.1" min="0.5" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Яркость, нит<input x-model.number="calculationInput.brightness_nits" type="number" step="100" min="400" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Кабинет, ширина мм<input x-model.number="calculationInput.cabinet_width_mm" type="number" min="1" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Кабинет, высота мм<input x-model.number="calculationInput.cabinet_height_mm" type="number" min="1" required class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Резерв БП, %<input x-model.number="calculationInput.power_redundancy_percent" type="number" min="0" max="100" class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-              <label class="text-xs text-slate-500">Целевая маржа, %<input x-model.number="calculationInput.target_margin_percent" type="number" min="0" max="99" class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-            </div>
-            <button class="mt-5 w-full rounded-lg bg-cyan-500 py-2.5 text-sm font-semibold text-slate-950">Рассчитать</button>
-          </form>
-
-          <div class="min-w-0 space-y-5">
-            <div x-show="!calculationResult" class="grid min-h-64 place-items-center rounded-xl border border-dashed border-slate-800 text-sm text-slate-600">Заполните параметры и выполните расчет</div>
-            <template x-if="calculationResult">
-              <div class="space-y-5">
-                <section class="grid grid-cols-4 gap-3">
-                  <template x-for="[label,value] in resultMetrics()" :key="label"><article class="rounded-xl border border-slate-800 bg-slate-900 p-4"><p class="text-xs text-slate-500" x-text="label"></p><p class="mt-1 text-lg font-semibold" x-text="value"></p></article></template>
-                </section>
-                <section class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-                  <table class="w-full text-left text-sm"><thead class="bg-slate-800/60 text-xs text-slate-400"><tr><th class="px-4 py-3">BOM</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr></thead><tbody><template x-for="line in calculationResult.bom" :key="line.sku"><tr class="border-t border-slate-800"><td class="px-4 py-3"><span x-text="line.name"></span><span class="ml-2 text-xs text-slate-600" x-text="line.sku"></span></td><td x-text="`${line.quantity} ${line.unit}`"></td><td x-text="money(line.unit_cost)"></td><td class="font-medium" x-text="money(line.total_cost)"></td></tr></template></tbody></table>
-                </section>
-                <form @submit.prevent="saveCalculation" class="grid grid-cols-[1fr_280px_auto] items-end gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
-                  <label class="text-xs text-slate-500">Название версии<input x-model="calculationName" required minlength="2" placeholder="Например: Экран ТЦ — версия 1" class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"></label>
-                  <label class="text-xs text-slate-500">Сделка<select x-model="calculationLeadId" class="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"><option value="">Без сделки</option><template x-for="lead in leads" :key="lead.id"><option :value="lead.id" x-text="lead.title"></option></template></select></label>
-                  <button class="rounded bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950">Сохранить и привязать</button>
-                </form>
-              </div>
-            </template>
-            <section class="rounded-xl border border-slate-800 bg-slate-900"><div class="border-b border-slate-800 px-4 py-3 text-sm font-semibold">Последние расчеты</div><div class="divide-y divide-slate-800"><template x-for="item in calculations" :key="item.id"><div class="flex items-center gap-3 px-4 py-3 hover:bg-slate-800/40"><button @click="loadCalculation(item)" class="min-w-0 flex-1 text-left"><span class="block truncate text-sm" x-text="item.name"></span><span class="text-xs text-slate-600" x-text="new Date(item.created_at).toLocaleString('ru-RU')"></span></button><span class="text-sm font-semibold text-emerald-400" x-text="money(item.suggested_sales_price)"></span><button @click="downloadDocument(`/documents/quotes/${item.id}.pdf`,`kp-${item.id}.pdf`)" class="rounded border border-slate-700 px-2 py-1 text-xs text-cyan-400">PDF КП</button></div></template><p x-show="!calculations.length" class="p-5 text-center text-sm text-slate-600">Сохраненных расчетов пока нет</p></div></section>
-          </div>
-        </div>
+        {% include "calculator_panel.html" %}
       </section>
 
       <section x-show="section==='warehouse'" class="portal-section">
@@ -642,10 +608,20 @@
           </template>
         </div>
         <form @submit.prevent="importCatalog" class="rounded-xl border border-slate-800 p-4 text-sm">
-          <p class="mb-2 text-slate-400">Импорт catalog.json или прайса xlsx (колонки как в сборке каталога).</p>
-          <input type="file" @change="catalogFile=$event.target.files[0]" accept=".json,.xlsx" class="text-sm">
-          <button class="mt-3 rounded bg-slate-700 px-3 py-1.5">Загрузить</button>
+          <p class="font-medium">Загрузить прайс p10</p>
+          <p class="mt-1 text-slate-500">Файл xlsx: строка 3 — шапка «№», «Товары (работы, услуги)», «Кол-во», «Ед», «Цена, $ (USD)». Цены в долларах. Загрузка заменяет активный прайс, предыдущий остаётся в истории. Курс ЦБ берётся в день оплаты, без надбавки.</p>
+          <input type="file" @change="catalogFile=$event.target.files[0]" accept=".json,.xlsx" class="mt-3 text-sm">
+          <button class="mt-3 rounded bg-cyan-600 px-3 py-1.5 text-white">Заменить прайс</button>
+          <p x-show="catalogNotice" class="mt-2 text-emerald-700" x-text="catalogNotice"></p>
         </form>
+        <section x-show="catalogSummary?.history?.length" class="rounded-xl border border-slate-800 p-4 text-sm">
+          <p class="font-medium">История прайса</p>
+          <ul class="mt-2 space-y-1 text-slate-500">
+            <template x-for="row in catalogSummary.history" :key="row.id">
+              <li x-text="`${row.replaced_at} · ${row.source_filename} · ${row.rows} поз.`"></li>
+            </template>
+          </ul>
+        </section>
       </section>
       <section x-show="section==='pipeline-stages'" class="max-w-4xl">
         <header class="mb-5"><h1 class="text-2xl font-semibold">Этапы воронки (amoCRM)</h1><p class="mt-1 text-sm text-slate-500">API: GET /api/v1/leads/stages</p></header>
@@ -823,19 +799,8 @@
               </div>
             </template>
           </section>
-          <section x-show="dealCardTab==='quote'" class="space-y-3">
-            <form @submit.prevent="createDealQuote" class="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-              <input x-model.number="quoteForm.width_mm" type="number" min="1" required placeholder="Ширина, мм" class="rounded border px-2 py-1.5">
-              <input x-model.number="quoteForm.height_mm" type="number" min="1" required placeholder="Высота, мм" class="rounded border px-2 py-1.5">
-              <input x-model="quoteForm.pitch" required placeholder="Шаг, например 2.5 или 307" class="rounded border px-2 py-1.5">
-              <input x-model.number="quoteForm.rate" type="number" step="0.0001" required placeholder="Курс ЦБ, ₽/$" class="rounded border px-2 py-1.5">
-              <select x-model="quoteForm.env" class="rounded border px-2 py-1.5"><option value="indoor">Интерьер</option><option value="outdoor">Улица</option></select>
-              <select x-model="quoteForm.placement" class="rounded border px-2 py-1.5"><option value="wall">Стена</option><option value="window">Окно</option><option value="facade">Фасад</option><option value="freestanding">Отдельностоящий</option><option value="suspended">Подвес</option><option value="rental">Прокат</option></select>
-              <label class="flex items-center gap-2 text-xs"><input type="checkbox" x-model="quoteForm.needs_installation"> Работы</label>
-              <select x-model="quoteForm.work_mode" class="rounded border px-2 py-1.5"><option value="install">Монтаж</option><option value="chef">Шеф-монтаж</option></select>
-              <input x-model.number="quoteForm.screen_count" type="number" min="1" class="rounded border px-2 py-1.5" placeholder="Экранов">
-              <button class="col-span-2 rounded-lg bg-cyan-600 py-2 font-semibold text-white">Расчёт</button>
-            </form>
+          <section x-show="dealCardTab==='quote'" class="space-y-3" @click.once="loadCalcOptions()">
+            {% include "calculator_panel.html" %}
             <div x-show="quoteResult" class="rounded-xl border border-slate-200 bg-white p-3 text-sm">
               <p class="font-semibold" x-text="quoteResult?.filename"></p>
               <p>Клиенту без НДС: <b x-text="money(quoteResult?.totals?.without_vat)"></b></p>
@@ -974,7 +939,8 @@
         newLead: {}, dealForm: {}, newActivity: {type: 'CALL', body: ''}, newTask: {title: '', due_at: ''},
         newStandaloneTask: {title: '', due_at: '', responsible_user_id: '', lead_id: '', priority: 'NORMAL'},
         taskView: 'today', taskMode: 'list', taskDashboard: {today: 0, overdue: 0, week: 0, no_response_proposals: 0},
-        calculationInput: {width_m: 3, height_m: 2, pitch_mm: 2.5, brightness_nits: 1000, cabinet_width_mm: 500, cabinet_height_mm: 500, power_redundancy_percent: 15, target_margin_percent: 30},
+        calcForm: {width_mm:3840,height_mm:2080,env:'indoor',module:'',construction:'monolith',placement:'wall',video_inputs:1,screen_count:1,work_mode:'install',rate:83.8},
+        calcModules: [], calcRate: null, calcPreview: null, calcLeadId: '',
         stages: [],
         specSchema: null, dealSpecs: {}, dealTimeline: [], dealCardTab: 'timeline', collapsedSpecSections: {},
         dealFileInput: null, dealFileKind: 'kp_pdf', pricingSettings: {default_markup_coefficient: 1.35},
@@ -1017,7 +983,7 @@
         },
         async init() {
           if (!this.token) return;
-          try { this.user = await this.api('/auth/me'); await this.loadStages(); await this.loadSpecSchema(); await Promise.all([this.loadUsers(), this.loadLeads(), this.loadCalculations(), this.loadTaskDashboard()]); this.resetLeadForm(); }
+          try { this.user = await this.api('/auth/me'); await this.loadStages(); await this.loadSpecSchema(); await Promise.all([this.loadUsers(), this.loadLeads(), this.loadCalculations(), this.loadTaskDashboard(), this.loadCalcOptions()]); this.resetLeadForm(); }
           catch (error) { this.error = error.message; }
           this.$watch('selectedLead', () => this.syncModalScrollLock());
           this.$watch('selectedProject', () => this.syncModalScrollLock());
@@ -1149,6 +1115,9 @@
           this.dealCardTab = 'timeline';
           this.dealTimeline = await this.api(`/leads/${id}/timeline`);
           this.calculationLeadId = id;
+          this.calcLeadId = id;
+          await this.loadCalcOptions();
+          await this.prefillCalcFromDeal();
           this.syncModalScrollLock();
         },
         async saveSpecs() {
@@ -1177,9 +1146,112 @@
         async createStandaloneTask() { try { const payload = {...this.newStandaloneTask, due_at:this.iso(this.newStandaloneTask.due_at), responsible_user_id:this.newStandaloneTask.responsible_user_id || null, lead_id:this.newStandaloneTask.lead_id || null}; await this.api('/tasks', this.jsonOptions(payload)); this.showTaskForm=false; await this.loadTasks(); } catch (error) { this.error = error.message; } },
         async completeTask(task) { try { await this.api(`/tasks/${task.id}/complete`, this.jsonOptions({})); await this.loadTasks(); if (this.selectedLead) await this.openDeal(this.selectedLead.id); } catch (error) { this.error = error.message; } },
         async toggleLeadTask(task) { try { if (!task.is_completed) await this.api(`/tasks/${task.id}/complete`, this.jsonOptions({})); else await this.api(`/leads/${this.selectedLead.id}/tasks/${task.id}`, this.jsonOptions({is_completed:false}, 'PATCH')); await this.openDeal(this.selectedLead.id); await this.loadTaskDashboard(); } catch (error) { this.error = error.message; } },
-        async calculateScreen() { try { this.calculationResult = await this.api('/calculations/screen', this.jsonOptions(this.calculationInput)); } catch (error) { this.error = error.message; } },
-        async saveCalculation() { try { const saved = await this.api('/calculations', this.jsonOptions({name:this.calculationName, lead_id:this.calculationLeadId || null, parameters:this.calculationInput})); this.calculations.unshift(saved); this.calculationName = ''; if (this.selectedLead) await this.openDeal(this.selectedLead.id); } catch (error) { this.error = error.message; } },
-        loadCalculation(item) { this.calculationInput = JSON.parse(JSON.stringify(item.parameters)); this.calculationResult = JSON.parse(JSON.stringify(item.result)); this.calculationLeadId = item.lead_id || ''; this.calculationName = `${item.name} — копия`; },
+        filteredModules() {
+          const env = this.calcForm.env === 'outdoor' ? 'Улица' : 'Интерьер';
+          return this.calcModules.filter(item => item.env === env).sort((a, b) => a.pitch - b.pitch || (a.hz || 0) - (b.hz || 0));
+        },
+        selectedModule() { return this.calcModules.find(item => item.name === this.calcForm.module) || null; },
+        moduleLabel(item) { return `P${String(item.pitch).replace('.', ',')} · ${item.hz || '—'} Гц · ${item.w}×${item.h}`; },
+        onCalcEnv() {
+          const list = this.filteredModules();
+          if (!list.some(item => item.name === this.calcForm.module)) {
+            const preferred = list.find(item => item.pitch === 2.5 && item.hz === 3840) || list[0];
+            this.calcForm.module = preferred ? preferred.name : '';
+          }
+        },
+        fitCalcRatio(ratio) {
+          const width = Math.max(320, Math.round(Number(this.calcForm.width_mm || 320) / 320) * 320);
+          const height = Math.max(160, Math.round((width / ratio) / 160) * 160);
+          this.calcForm.width_mm = width;
+          this.calcForm.height_mm = height;
+        },
+        profileLines() {
+          const rows = this.calcPreview?.calc?.profile || this.calcPreview?.calc?.bom || [];
+          return rows.filter(row => /профил|оцинк|уголок/i.test(row.name || ''));
+        },
+        calcPayload() {
+          const module = this.selectedModule();
+          if (!module) throw new Error('Выберите модуль из прайса');
+          if (!this.calcForm.rate) throw new Error('Нет курса ЦБ');
+          return {
+            width_mm: Number(this.calcForm.width_mm),
+            height_mm: Number(this.calcForm.height_mm),
+            pitch: module.pitch,
+            env: this.calcForm.env,
+            placement: this.calcForm.placement,
+            hz: module.hz || 3840,
+            module: module.name,
+            construction: this.calcForm.construction,
+            video_inputs: Number(this.calcForm.video_inputs || 1),
+            rate: Number(this.calcForm.rate),
+            screen_count: Number(this.calcForm.screen_count || 1),
+            needs_installation: this.calcForm.work_mode !== 'none',
+            use_chef: this.calcForm.work_mode === 'chef',
+          };
+        },
+        async loadCalcOptions() {
+          try {
+            const data = await this.api('/kp/screen-options');
+            this.calcModules = data.modules || [];
+            this.calcRate = data.rate || null;
+            if (data.rate?.value) this.calcForm.rate = data.rate.value;
+            this.onCalcEnv();
+          } catch (error) { this.error = error.message; }
+        },
+        async previewCalc() {
+          try {
+            this.calcPreview = await this.api('/kp/preview', this.jsonOptions(this.calcPayload()));
+          } catch (error) { this.error = error.message; }
+        },
+        async saveCalcToDeal() {
+          try {
+            const leadId = this.calcLeadId || this.selectedLead?.id;
+            if (!leadId) throw new Error('Выберите сделку');
+            const saved = await this.api(`/leads/${leadId}/kp`, this.jsonOptions(this.calcPayload()));
+            this.quoteResult = saved;
+            this.calcPreview = {calc: saved.calc ? {...saved.calc, bom: saved.bom || saved.calc.bom} : saved.calc, totals: saved.totals, economics: saved.economics, flags: saved.flags};
+            if (saved.calc && !this.calcPreview.calc.bom) this.calcPreview.calc.bom = saved.bom || [];
+            if (this.selectedLead && this.selectedLead.id === leadId) this.dealForm.amount = saved.totals.without_vat;
+            await this.loadLeads();
+          } catch (error) { this.error = error.message; }
+        },
+        async prefillCalcFromDeal() {
+          if (!this.selectedLead) return;
+          const screen = (this.dealSpecs && this.dealSpecs.screen) || {};
+          if (screen.width_mm) this.calcForm.width_mm = Number(screen.width_mm);
+          if (screen.height_mm) this.calcForm.height_mm = Number(screen.height_mm);
+          if (screen.screen_count) this.calcForm.screen_count = Number(screen.screen_count);
+          const purpose = String(screen.kp_purpose || '');
+          if (purpose.includes('окно')) this.calcForm.placement = 'window';
+          else if (purpose.includes('фасад')) this.calcForm.placement = 'facade';
+          else if (purpose.includes('подвес')) this.calcForm.placement = 'suspended';
+          else if (purpose.includes('отдельно')) this.calcForm.placement = 'freestanding';
+          if (String(screen.execution_type || '').includes('улич') || purpose.includes('улич') || purpose.includes('фасад')) this.calcForm.env = 'outdoor';
+          else if (screen.execution_type || purpose.includes('интерьер')) this.calcForm.env = 'indoor';
+          const mount = String(screen.mount_type || '');
+          if (mount.includes('монолит')) this.calcForm.construction = 'monolith';
+          else if (mount.includes('кабинет')) this.calcForm.construction = 'cabinet';
+          this.onCalcEnv();
+          const pitch = Number(String(screen.pixel_pitch_mm || '').replace(',', '.'));
+          const hz = Number(screen.refresh_rate_hz || 0);
+          if (pitch) {
+            const match = this.filteredModules().find(item => item.pitch === pitch && (!hz || item.hz === hz)) || this.filteredModules().find(item => item.pitch === pitch);
+            if (match) this.calcForm.module = match.name;
+          }
+          try {
+            const quotes = await this.api(`/leads/${this.selectedLead.id}/kp`);
+            const input = quotes[0] && quotes[0].input;
+            if (!input) return;
+            ['width_mm','height_mm','env','placement','construction','module','video_inputs','screen_count','rate'].forEach(key => {
+              if (input[key] !== undefined && input[key] !== null && input[key] !== '') this.calcForm[key] = input[key];
+            });
+            if (input.use_chef) this.calcForm.work_mode = 'chef';
+            else if (input.needs_installation === false) this.calcForm.work_mode = 'none';
+            else if (input.needs_installation) this.calcForm.work_mode = 'install';
+            this.onCalcEnv();
+            if (input.module) this.calcForm.module = input.module;
+          } catch (error) { /* сделки без КП открываются с полями заявки */ }
+        },
         async downloadDocument(path, filename) { try { const response = await fetch(`/api/v1${path}`, {headers:{Authorization:`Bearer ${this.token}`}}); if (!response.ok) throw new Error((await response.json()).detail || 'Ошибка документа'); const url = URL.createObjectURL(await response.blob()), link = document.createElement('a'); link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (error) { this.error = error.message; } },
         money(value) { return new Intl.NumberFormat('ru-RU', {style:'currency', currency:'RUB', maximumFractionDigits:0}).format(Number(value || 0)); },
         dateTime(value) { return value ? new Date(value).toLocaleString('ru-RU') : '—'; },
@@ -1207,7 +1279,7 @@
         async generateDocument() { try { const payload = {...this.documentForm, lead_id:this.documentForm.lead_id || null, project_id:this.documentForm.project_id || null}; const doc = await this.api('/documents/documents/generate', this.jsonOptions(payload)); this.documentForm.title=''; await this.loadDocuments(); await this.downloadDocument(doc.id,'pdf'); } catch (error) { this.error = error.message; } },
         async downloadDocument(id, format) { try { const response = await fetch(`/api/v1/documents/documents/${id}/${format}`, {headers:{Authorization:`Bearer ${this.token}`}}); if (!response.ok) throw new Error('Ошибка выгрузки'); const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `document-${id}.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (error) { this.error = error.message; } },
         quoteForm: {width_mm:3840,height_mm:2080,pitch:'2.5',rate:80,env:'indoor',placement:'wall',needs_installation:true,work_mode:'install',screen_count:1,hz:3840},
-        catalogSummary: null, catalogQuery: '', catalogItems: [], catalogFile: null,
+        catalogSummary: null, catalogQuery: '', catalogItems: [], catalogFile: null, catalogNotice: '',
         quoteResult: null, quoteDraft: null, bossMessages: [], bossThinking: false, bossText: '',
         async downloadKp() {
           try {
@@ -1218,13 +1290,7 @@
             link.href = url; link.download = this.quoteResult.filename; link.click();
           } catch (error) { this.error = error.message; }
         },
-        async createDealQuote() {
-          try {
-            const payload = {...this.quoteForm, use_chef: this.quoteForm.work_mode === 'chef'};
-            this.quoteResult = await this.api(`/leads/${this.selectedLead.id}/kp`, this.jsonOptions(payload));
-            if (this.quoteResult.totals) this.dealForm.amount = this.quoteResult.totals.without_vat;
-          } catch (error) { this.error = error.message; }
-        },
+        async createDealQuote() { await this.saveCalcToDeal(); },
         async prepareQuoteSend() {
           try { this.quoteDraft = await this.api(`/leads/${this.selectedLead.id}/kp/message`); }
           catch (error) { this.error = error.message; }
@@ -1256,7 +1322,11 @@
             body.append('file', this.catalogFile);
             const response = await fetch('/api/v1/kp/catalog/import', {method:'POST', headers:{Authorization:`Bearer ${this.token}`}, body});
             if (!response.ok) throw new Error((await response.json()).detail || 'Ошибка импорта');
+            const imported = await response.json();
+            this.catalogNotice = imported.message || 'Прайс заменён';
+            this.catalogSummary = imported.summary || imported;
             await this.loadCatalog();
+            await this.loadCalcOptions();
           } catch (error) { this.error = error.message; }
         },
         bossTimer: null,

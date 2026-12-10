@@ -117,6 +117,9 @@ async def build_calculation(payload: dict) -> dict:
         frame_override=payload.get("frame_override"),
         delivery_override=payload.get("delivery_override"),
         use_chef=bool(payload.get("use_chef")),
+        module=payload.get("module") or None,
+        construction=payload.get("construction") or None,
+        video_inputs=int(payload.get("video_inputs") or 1),
     )
     calc["flags"] = flags + calc["flags"]
     items = build_quote_items(calc)

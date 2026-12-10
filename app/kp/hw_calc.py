@@ -10,9 +10,8 @@ ROOT = Path(__file__).resolve().parent
 
 def load_rules(p=None):
     rules = json.load(open(p or ROOT / 'data/hw_rules.json'))
-    catalog = Path(str(rules.get('catalog') or ''))
-    if not catalog.is_file():
-        rules['catalog'] = str(ROOT / 'ref' / 'catalog.json')
+    from app.kp.catalog_store import ensure_catalog
+    rules['catalog'] = str(ensure_catalog())
     return rules
 
 def ceil_to(n, multiple):
@@ -112,7 +111,31 @@ def lookup(table, S):
         if S < lim: return v
     return table[-1][1]
 
-def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None, processor=None, mount=None, placement='wall'):
+def choose_h_series(rules, items, total_px, video_inputs):
+    """Серия H, если входов много (по умолчанию от 8). Самый дешёвый корпус, который тянет пиксели и входы."""
+    spec = rules.get('h_series') or {}
+    ok = []
+    for model in spec.get('models') or []:
+        name = model.get('name')
+        if not name or name not in items:
+            continue
+        if int(model.get('max_inputs') or 0) < int(video_inputs):
+            continue
+        if int(model.get('capacity') or 0) < int(total_px):
+            continue
+        ok.append((float(items[name]['usd']), name, model))
+    if not ok:
+        raise SystemExit(f'no H-series processor fits {total_px} px and {video_inputs} inputs')
+    _usd, name, model = min(ok)
+    per = int(spec.get('inputs_per_card') or 4)
+    card = spec.get('input_card')
+    extra = []
+    if per > 0 and card and card in items:
+        qty = math.ceil(int(video_inputs) / per)
+        extra.append((card, qty, items[card]['usd'], f'{video_inputs} входов, платы по {per}'))
+    return name, extra, int(model.get('capacity') or 0), int(model.get('ports') or 1)
+
+def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None, processor=None, mount=None, placement='wall', video_inputs=1, rear_cover=False):
     R = rules or load_rules()
     if hz is None:
         hz = int(R.get('default_hz', 3840))
@@ -152,7 +175,9 @@ def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None,
             W, H = cx * sz, cy * sz
         nx, ny = cx * C['modules_w'], cy * C['modules_h']
         cab_name = C['name'][env]
-        if placement == 'freestanding':
+        if rear_cover and C.get('name_freestanding'):
+            cab_name = C['name_freestanding']
+        elif placement == 'freestanding':
             if C.get('name_freestanding'): cab_name = C['name_freestanding']
             else: flags.append(f'отдельностоящий: для {mount} нет кабинета с задней крышкой в каталоге — взят «{cab_name}»')
         svc = C.get('service', {})
@@ -243,6 +268,13 @@ def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None,
     # processor: cheapest suitable from rules.processors (capacity + per-port 650k with card blocks split over ports)
     total_px = px_w * px_h
     proc_candidates = None
+    h_extra = []
+    h_cap = None
+    h_ports = 1
+    h_spec = R.get('h_series') or {}
+    if not processor and int(video_inputs or 1) >= int(h_spec.get('min_inputs') or 8):
+        processor, h_extra, h_cap, h_ports = choose_h_series(R, items, total_px, int(video_inputs))
+        flags.append(f'серия H: {int(video_inputs)} входов')
     if not processor:
         ser = R.get('processor_series', {})
         series = ser.get(env) or (ser.get('outdoor') if placement in ser.get('placements_tb', []) else None)
@@ -255,7 +287,11 @@ def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None,
         if not ok: raise SystemExit(f'no processor in {"series " + env if series else "processors"} fits {total_px} px')
         processor = min(ok)[1]
         proc_candidates = sorted(ok)
-    cap, ports = R['processors'].get(processor, (0, 1))
+    if h_cap is not None:
+        cap, ports = h_cap, h_ports
+    else:
+        got = R['processors'].get(processor, (0, 1))
+        cap, ports = got[0], got[1]
     ports_used = max(1, math.ceil(total_px / 650000))
     if card_blocks:
         # whole receiving cards per port (≤ 650 000 px each): least-loaded greedy, smallest feasible port count
@@ -312,6 +348,7 @@ def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None,
         cbr_date = cbr_date_for_rate(cbr)
     if small_facade:
         bom += small_facade_bom(sf, items, W, H, nx, rate, flags)
+    bom.extend(h_extra)
     vat = float(R.get('catalog_vat', 0.22))
     rows, usd = [], 0.0
     for name, q, u, note in bom:
@@ -335,7 +372,9 @@ def calc(W, H, pitch, env='indoor', hz=None, rate=None, rules=None, module=None,
     res = dict(size=[W, H], grid=[nx, ny], modules=N, modules_with_zip=n_mod, resolution=[px_w, px_h], area_m2=round(S, 3),
                module=mod['name'], processor=processor, psu=ps['name'], psu_count=n_psu, card_layout=lay, rate=round(rate, 4),
                zip=dict(modules=n_mod - N, receiving_cards=zx_cards, psu=zx_psu),
-               **({'mount': mount, 'cabinets': cab} if cab else {}),
+               mount=mount,
+               video_inputs=int(video_inputs or 1),
+               **({'cabinets': cab} if cab else {}),
                bom=rows, usd_total=round(usd, 2), usd_total_net=round(usd / (1 + vat), 2),
                cost_rub=round(cost_vat), cost_rub_with_vat=round(cost_vat), cost_rub_catalog_with_vat=round(cost_vat),
                cost_rub_no_vat=round(cost_net),
