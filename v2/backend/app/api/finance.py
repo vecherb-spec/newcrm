@@ -12,7 +12,7 @@ from app.api.deps import current_user
 from app.core.db import get_session
 from app.models import CashflowEntry, Deal, Invoice, Quote
 from app.services.bootstrap import next_number
-from app.services.finance import deal_pnl
+from app.services.finance import deal_pnl, deals_pnl
 
 router = APIRouter(prefix="/api/finance", tags=["finance"], dependencies=[Depends(current_user)])
 
@@ -65,7 +65,7 @@ async def add_cash(payload: CashIn, session: AsyncSession = Depends(get_session)
 @router.get("/pnl")
 async def pnl(session: AsyncSession = Depends(get_session)) -> list[dict]:
     deals = (await session.scalars(select(Deal).order_by(Deal.updated_at.desc()))).all()
-    return [await deal_pnl(session, deal) for deal in deals]
+    return await deals_pnl(session, list(deals))
 
 
 @router.get("/deals/{deal_id}/pnl")

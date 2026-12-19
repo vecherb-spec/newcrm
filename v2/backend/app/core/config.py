@@ -47,7 +47,11 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     assistant_telegram_chat_id: str | None = None
+    assistant_webhook_url: str | None = None
+    assistant_api_key: SecretStr | None = None
     backup_dir: str = "/data/backups"
+    ip_bank_account: str | None = None
+    ip_corr_account: str | None = None
 
     @model_validator(mode="after")
     def reject_default_production_secret(self) -> "Settings":

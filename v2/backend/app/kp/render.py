@@ -22,6 +22,17 @@ def _fmt(value: object) -> str:
     return str(value)
 
 
+def _construction_label(calc: dict) -> str:
+    kind = str(calc.get("construction") or calc.get("mount") or "monolith")
+    if "640" in kind:
+        return "кабинетный 640×640"
+    if "cabinet" in kind or "960" in kind:
+        return "кабинетный 960×960"
+    if "frontal" in kind or "фронт" in kind:
+        return "фронтальное обслуживание"
+    return "монолитный на металлокаркасе"
+
+
 def commercial_document(calc: dict, items: list[dict], *, number: str, issued: date, customer: str = "") -> dict:
     valid = issued + timedelta(days=14)
     width, height = calc["size"]
@@ -54,9 +65,11 @@ def commercial_document(calc: dict, items: list[dict], *, number: str, issued: d
             "title": "Дополнительная информация",
             "params": [
                 ["Тип монтажа", kind],
+                ["Конструкция", _construction_label(calc)],
                 ["Количество модулей", str(calc["modules_with_zip"])],
                 ["Количество БП", str(calc["psu_count"])],
                 ["Количество приемных карт", str(calc["cards"])],
+                ["ЗИП модулей", str((calc.get("zip") or {}).get("modules") or 0)],
                 ["Управление", calc["processor"].replace("Видеопроцессор ", "").replace("Контроллер ", "")],
             ],
         },
@@ -70,7 +83,7 @@ def commercial_document(calc: dict, items: list[dict], *, number: str, issued: d
                 ["Разрешение, пикс", f"{resolution[0]} × {resolution[1]}"],
                 ["Площадь экрана, м^2", f"{calc['area_m2']:g}"],
                 ["Частота обновления, Гц", str(calc["hz"])],
-                ["Яркость, Кд/м^2", "6500" if calc["env"] == "outdoor" else "800"],
+                ["Яркость, Кд/м^2", str(calc.get("brightness_nit") or ("6500" if calc["env"] == "outdoor" else "800"))],
                 ["Изготовитель", "MEDIALIVE"],
                 ["Страна", "Россия"],
             ],

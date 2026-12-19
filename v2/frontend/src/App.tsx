@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { api, money, type Deal, type FeedItem, type ModuleItem, type SearchAll, type Stage, type User } from './api'
+import { CalculatorPage } from './calculator'
 import { AssistantPanel, DashboardPage, DealOps, DocumentsPage, FinanceExtras, InstallationPage, InstallationsPage, LeadsPage, NoticeBell, ServicePage, WarehousePage } from './pages'
 
 type Theme = 'light' | 'dark' | 'system'
@@ -99,6 +100,7 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
           <NavLink to="/" icon={<Kanban size={16} />} label="Дашборд" />
           <NavLink to="/leads" icon={<Kanban size={16} />} label="Лиды" />
           <NavLink to="/deals" icon={<Kanban size={16} />} label="Сделки" />
+          <NavLink to="/calculator" icon={<Kanban size={16} />} label="Калькулятор" />
           <NavLink to="/mail" icon={<Mail size={16} />} label="Почта" />
           <p className="hidden px-3 pt-2 text-[10px] uppercase tracking-wide text-[var(--color-muted)] md:block">Операции</p>
           <NavLink to="/documents" icon={<Kanban size={16} />} label="Документы" />
@@ -109,13 +111,14 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
           <NavLink to="/finance" icon={<Banknote size={16} />} label="Финансы" />
           <NavLink to="/settings" icon={<Settings size={16} />} label="Настройки" />
         </nav>
-        <div className="mt-4 flex gap-2">
-          <button onClick={() => setPalette(true)} className="rounded-lg border border-[var(--color-line)] px-2 py-1 text-xs">⌘K</button>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button onClick={() => setPalette(true)} className="inline-flex h-8 items-center rounded-lg border border-[var(--color-line)] px-2 text-xs">⌘K</button>
           <NoticeBell />
-          <button onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')} className="rounded-lg border border-[var(--color-line)] px-2 py-1">
+          <AssistantPanel />
+          <button onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')} className="inline-flex h-8 items-center rounded-lg border border-[var(--color-line)] px-2">
             {theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />}
           </button>
-          <button onClick={onLogout} className="rounded-lg border border-[var(--color-line)] px-2 py-1"><LogOut size={14} /></button>
+          <button onClick={onLogout} className="inline-flex h-8 items-center rounded-lg border border-[var(--color-line)] px-2"><LogOut size={14} /></button>
         </div>
       </aside>
       <main className="min-w-0 p-4 md:p-6">
@@ -125,6 +128,8 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
           <Route path="/leads/:id" element={<DealPage />} />
           <Route path="/deals" element={<Pipeline />} />
           <Route path="/deals/:id" element={<DealPage />} />
+          <Route path="/calculator" element={<CalculatorPage />} />
+          <Route path="/deals/:id/calculator" element={<CalculatorPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/warehouse" element={<WarehousePage />} />
           <Route path="/installations" element={<InstallationsPage />} />
@@ -136,7 +141,6 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
-      <AssistantPanel />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   )
@@ -277,7 +281,6 @@ function DealPage() {
   const [body, setBody] = useState('')
   const [modules, setModules] = useState<ModuleItem[]>([])
   const [form, setForm] = useState({ width_mm: 3840, height_mm: 2080, env: 'indoor', construction: 'monolith', placement: 'wall', module: '', rate: 83.8, work_mode: 'install' })
-  const [preview, setPreview] = useState<string>('')
 
   async function load() {
     const [card, messages, options] = await Promise.all([api.deal(id), api.feed(id), api.kpOptions()])
@@ -311,9 +314,12 @@ function DealPage() {
           <Link to={deal.kind === 'lead' ? '/leads' : '/deals'} className="text-sm text-[var(--color-muted)]">{deal.kind === 'lead' ? '← Лиды' : '← Сделки'}</Link>
           <h1 className="mt-1 text-2xl font-semibold">{deal.title}</h1>
           <p className="tabular text-sm text-[var(--color-muted)]">{money(deal.amount)} без НДС · {deal.env === 'outdoor' ? 'улица' : 'интерьер'} · {deal.width_mm || '—'}×{deal.height_mm || '—'}</p>
-          {deal.kind === 'lead' && (
-            <button className="mt-2 rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm text-white" onClick={() => void api.convertLead(deal.id).then(() => navigate(`/deals/${deal.id}`))}>Перевести в сделку</button>
-          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Link to={`/calculator?deal_id=${deal.id}`} className="rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm text-white">Открыть в калькуляторе</Link>
+            {deal.kind === 'lead' && (
+              <button className="rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm" onClick={() => void api.convertLead(deal.id).then(() => navigate(`/deals/${deal.id}`))}>Перевести в сделку</button>
+            )}
+          </div>
         </div>
         <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)] p-4">
           <h2 className="font-medium">Клиент</h2>
@@ -351,21 +357,8 @@ function DealPage() {
         </div>
         {tab === 'quotes' && (
           <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)] p-4">
-            <div className="flex gap-2">
-              <button className="rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm" onClick={() => {
-                const module = filtered.find((item) => item.name === form.module) || filtered.find((item) => item.pitch === 2.5 && item.hz === 3840)
-                if (!module) return
-                void api.preview({ ...form, pitch: module.pitch, hz: module.hz, module: module.name }).then((data) => {
-                  setPreview(`Экран ${money(data.calc.screen_price)}, КП ${money(data.totals.without_vat)} без НДС, профит экрана ${money(data.economics.screen_profit_rub)}, каркас ${money(data.economics.frame_cost_rub)}`)
-                })
-              }}>Рассчитать</button>
-              <button className="rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm text-white" onClick={() => {
-                const module = filtered.find((item) => item.name === form.module) || filtered.find((item) => item.pitch === 2.5 && item.hz === 3840)
-                if (!module) return
-                void api.saveQuote(deal.id, { ...form, pitch: module.pitch, hz: module.hz, module: module.name }).then(() => load())
-              }}>Сохранить КП</button>
-            </div>
-            {preview && <p className="mt-3 text-sm">{preview}</p>}
+            <p className="text-sm text-[var(--color-muted)]">Полный расчёт с конструкцией, сеткой и КП открывается на отдельной странице.</p>
+            <Link to={`/calculator?deal_id=${deal.id}`} className="mt-3 inline-block rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm text-white">Открыть в калькуляторе</Link>
             <ul className="mt-3 space-y-2 text-sm">
               {(deal.quotes || []).map((quote) => (
                 <li key={quote.id} className="flex items-center justify-between rounded-lg border border-[var(--color-line)] px-3 py-2">
@@ -489,10 +482,19 @@ function SettingsPage() {
   const [items, setItems] = useState<Awaited<ReturnType<typeof api.integrations>>>([])
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof api.audit>>>([])
   const [backup, setBackup] = useState('')
+  const [entities, setEntities] = useState<Awaited<ReturnType<typeof api.legalEntities>>>([])
+  const [ipAccount, setIpAccount] = useState('')
+  const [ipCorr, setIpCorr] = useState('')
   useEffect(() => {
     void api.integrations().then(setItems)
     void api.audit().then(setAudit)
     void api.backups().then((row) => setBackup(row.detail))
+    void api.legalEntities().then((rows) => {
+      setEntities(rows)
+      const ip = rows.find((row) => row.code === 'ip_vecher')
+      setIpAccount(ip?.bank_account || '')
+      setIpCorr(ip?.bank_corr_account || '')
+    })
   }, [])
   return (
     <div>
@@ -512,6 +514,15 @@ function SettingsPage() {
           </article>
         ))}
       </div>
+      <section className="mt-6 rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)] p-4">
+        <h2 className="font-medium">Юрлица</h2>
+        <ul className="mt-2 text-sm">{entities.map((row) => <li key={row.code}>{row.title} · ИНН {row.inn} · {row.vat_mode === 'vat22' ? 'НДС 22%' : 'без НДС'}</li>)}</ul>
+        <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void api.patchLegal('ip_vecher', { bank_account: ipAccount, bank_corr_account: ipCorr }).then(() => api.legalEntities().then(setEntities)) }}>
+          <input value={ipAccount} onChange={(e) => setIpAccount(e.target.value)} placeholder="р/с ИП" className="rounded-lg border border-[var(--color-line)] bg-transparent px-3 py-2 text-sm" />
+          <input value={ipCorr} onChange={(e) => setIpCorr(e.target.value)} placeholder="к/с ИП" className="rounded-lg border border-[var(--color-line)] bg-transparent px-3 py-2 text-sm" />
+          <button className="text-sm text-[var(--color-accent)]">Сохранить реквизиты ИП</button>
+        </form>
+      </section>
       <section className="mt-6">
         <h2 className="font-medium">Бэкапы PostgreSQL</h2>
         <p className="mt-1 text-sm text-[var(--color-muted)]">{backup || 'Проверка…'}</p>

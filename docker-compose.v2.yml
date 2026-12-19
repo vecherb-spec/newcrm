@@ -37,7 +37,7 @@ services:
         condition: service_healthy
       redis-v2:
         condition: service_started
-    mem_limit: 384m
+    mem_limit: 512m
 
   worker-v2:
     build: ./v2/backend

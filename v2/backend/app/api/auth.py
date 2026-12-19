@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import or_, select
@@ -31,7 +33,8 @@ def user_out(user: User) -> dict:
 async def login(payload: LoginIn, response: Response, session: AsyncSession = Depends(get_session)) -> dict:
     ident = payload.login.strip()
     user = await session.scalar(select(User).where(or_(User.email == ident, User.login == ident)))
-    if user is None or not verify_password(payload.password, user.password_hash):
+    password_ok = bool(user) and await asyncio.to_thread(verify_password, payload.password, user.password_hash)
+    if user is None or not password_ok:
         raise HTTPException(status_code=401, detail="Неверный логин или пароль")
     token = create_access_token(str(user.id), {"role": user.role})
     settings = get_settings()

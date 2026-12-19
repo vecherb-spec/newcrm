@@ -14,8 +14,6 @@ from app.kp.engine import (
     build_quote_items,
     calculate_hardware,
     internal_economics,
-    kp_file_name,
-    kp_type,
     quote_totals,
 )
 from app.kp.hw_calc import cbr_rate, load_rules
@@ -51,15 +49,39 @@ def catalog_modules() -> list[dict]:
     return modules
 
 
+def snap_size(width_mm: int, height_mm: int, construction: str | None) -> tuple[int, int]:
+    kind = (construction or "monolith").lower()
+    step_w, step_h = (320, 160)
+    if kind in {"cabinet", "cabinet_960", "frontal"}:
+        step_w = step_h = 960 if kind != "cabinet_640" else 640
+        if kind == "frontal":
+            step_w = step_h = 640
+    elif kind == "cabinet_640":
+        step_w = step_h = 640
+    width = max(step_w, int(round(width_mm / step_w) * step_w))
+    height = max(step_h, int(round(height_mm / step_h) * step_h))
+    return width, height
+
+
+def nearest_16x9(width_mm: int, construction: str | None) -> tuple[int, int]:
+    width, _height = snap_size(width_mm, int(width_mm * 9 / 16), construction)
+    height = snap_size(width, int(round(width * 9 / 16)), construction)[1]
+    return width, height
+
+
 def preview_quote(payload: dict) -> dict:
     rate = float(payload.get("rate") or current_cbr_rate()[0])
     env = payload.get("env") or "indoor"
     placement = payload.get("placement") or "wall"
     construction = payload.get("construction") or ("monolith" if env == "indoor" and placement == "wall" else None)
     work_mode = payload.get("work_mode") or "install"
+    width_mm = int(payload["width_mm"])
+    height_mm = int(payload["height_mm"])
+    if payload.get("snap"):
+        width_mm, height_mm = snap_size(width_mm, height_mm, construction)
     calc = calculate_hardware(
-        int(payload["width_mm"]),
-        int(payload["height_mm"]),
+        width_mm,
+        height_mm,
         float(payload["pitch"]),
         env=env,
         placement=placement,
@@ -71,14 +93,47 @@ def preview_quote(payload: dict) -> dict:
         module=payload.get("module") or None,
         construction=construction,
         video_inputs=int(payload.get("video_inputs") or 1),
+        processor=payload.get("processor") or None,
         install_override=payload.get("install_override"),
         frame_override=payload.get("frame_override"),
         delivery_override=payload.get("delivery_override"),
     )
     items = build_quote_items(calc)
+    extras = payload.get("extras") or []
+    for extra in extras:
+        price = extra.get("price")
+        markup = float(extra.get("markup") or 1)
+        if isinstance(price, (int, float)):
+            price = int(round(float(price) * markup))
+        items.append(
+            {
+                "name": extra.get("name") or "Доп. позиция",
+                "qty": int(extra.get("qty") or 1),
+                "unit": extra.get("unit") or "шт",
+                "price": price,
+                "section": extra.get("section") or "equipment",
+            }
+        )
     totals = quote_totals(items)
     economics = internal_economics(calc, totals)
-    return {"calc": calc, "items": items, "totals": totals, "economics": economics}
+    purchase_rows = [
+        {
+            "name": row["name"],
+            "qty": row["qty"],
+            "usd": row["usd"],
+            "usd_sum": row["usd_sum"],
+            "rub_sum_no_vat": row["rub_sum_no_vat"],
+        }
+        for row in calc.get("bom") or []
+    ]
+    return {
+        "calc": calc,
+        "items": items,
+        "totals": totals,
+        "economics": economics,
+        "purchase_rows": purchase_rows,
+        "snapped": {"width_mm": width_mm, "height_mm": height_mm},
+    }
 
 
 async def save_quote(session: AsyncSession, deal: Deal, payload: dict) -> Quote:
@@ -94,14 +149,19 @@ async def save_quote(session: AsyncSession, deal: Deal, payload: dict) -> Quote:
         version = max(row.version for row in current_rows) + 1
     number_n = await next_number(session, "quote")
     number = f"ML-{number_n:04d}"
-    kind = kp_type(built["calc"]["placement"], built["calc"]["env"])
-    filename = kp_file_name(built["calc"]["size"][0], built["calc"]["size"][1], built["calc"]["pitch"], kind)
+    pitch_text = f"{built['calc']['pitch']:g}"
+    filename = f"КП_{number}_Medialive_{built['calc']['size'][0]}x{built['calc']['size'][1]}_P{pitch_text}.pdf"
+    customer = ""
+    if deal.company and deal.company.name:
+        customer = deal.company.name if deal.company.name.lower().startswith("для ") else f"Для {deal.company.name}"
+    elif deal.contact and deal.contact.name:
+        customer = deal.contact.name
     document = commercial_document(
         built["calc"],
         built["items"],
         number=number,
         issued=date.today(),
-        customer=(deal.company.name if deal.company else deal.title),
+        customer=customer,
     )
     pdf = render_kp_pdf(document)
     stored = get_storage().put(deal_key(str(deal.id), filename), pdf, "application/pdf")

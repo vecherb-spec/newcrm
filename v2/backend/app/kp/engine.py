@@ -436,8 +436,10 @@ def resolve_construction(construction: str | None, env: str, placement: str) -> 
     kind = (construction or "").strip().lower()
     if kind in ("", "auto"):
         return None, False
-    if kind in ("cabinet", "кабинетный"):
+    if kind in ("cabinet", "cabinet_960", "кабинетный"):
         return "cabinet_960", True
+    if kind in ("cabinet_640",):
+        return "cabinet_640", True
     if kind in ("frontal", "фронтальный"):
         if env == "indoor" and placement not in ("window", "facade"):
             return "cabinet_640", False
@@ -472,6 +474,7 @@ def calculate_hardware(
     module: str | None = None,
     construction: str | None = None,
     video_inputs: int = 1,
+    processor: str | None = None,
 ) -> dict:
     """Official BOM from hw_rules.json and ref/catalog.json (tools/hw_calc.py)."""
     from app.kp import hw_calc
@@ -501,6 +504,7 @@ def calculate_hardware(
             rate,
             rules=rules,
             module=module_name,
+            processor=(processor or "").strip() or None,
             mount=mount,
             placement=placement,
             video_inputs=int(video_inputs or 1),
@@ -593,7 +597,31 @@ def calculate_hardware(
         "module_usd": next((row["usd"] for row in result["bom"] if row["name"] == result["module"]), None),
         "profile": profile,
         "cabinets": result.get("cabinets"),
+        "weight_kg": _screen_weight(result, passport, screen_count),
+        "power_max_kw": _screen_power(result, passport, screen_count, peak=True),
+        "power_avg_kw": _screen_power(result, passport, screen_count, peak=False),
     }
+
+
+def _screen_weight(result: dict, passport: dict, screen_count: int) -> float:
+    module_weight = float(passport.get("weight_kg") or 0.55)
+    modules = int(result.get("modules") or 0) * screen_count
+    cabinets = result.get("cabinets") or {}
+    cabinet_count = int(cabinets.get("count") or 0) * screen_count
+    cabinet_weight = 8.5 if cabinets.get("type") == "cabinet_960" else 4.2 if cabinets else 0
+    frame = 0 if cabinets and not cabinets.get("magnets") else round(float(result.get("area_m2") or 0) * 6, 1)
+    return round(modules * module_weight + cabinet_count * cabinet_weight + frame, 1)
+
+
+def _screen_power(result: dict, passport: dict, screen_count: int, *, peak: bool) -> float:
+    area = float(result.get("area_m2") or 0) * screen_count
+    outdoor = result.get("env") == "outdoor"
+    per_m2 = (800 if outdoor else 180) if peak else (280 if outdoor else 60)
+    if passport.get("power_max_w_m2") and peak:
+        per_m2 = float(passport["power_max_w_m2"])
+    if passport.get("power_avg_w_m2") and not peak:
+        per_m2 = float(passport["power_avg_w_m2"])
+    return round(area * per_m2 / 1000, 2)
 
 
 def build_quote_items(calc: dict) -> list[dict]:
@@ -714,7 +742,7 @@ def default_terms(valid_until: str) -> list[dict[str, str]]:
             ),
         },
         {"label": "СРОКИ ПОСТАВКИ ЭКРАНА ЗАКАЗЧИКУ:", "text": "20 рабочих дней"},
-        {"label": "ГАРАНТИЯ:", "text": "3 года"},
+        {"label": "ГАРАНТИЯ:", "text": "3 года, включая монтаж"},
         {"label": "СРОК ДЕЙСТВИЯ ПРЕДЛОЖЕНИЯ:", "text": f"до {valid_until}"},
         {
             "label": "",

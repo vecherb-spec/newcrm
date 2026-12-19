@@ -14,6 +14,15 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, encoded: str) -> bool:
+    if encoded.startswith("$argon2"):
+        try:
+            from argon2 import PasswordHasher
+            from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
+            PasswordHasher().verify(encoded, password)
+            return True
+        except (VerifyMismatchError, VerificationError, InvalidHashError, ValueError):
+            return False
     try:
         return bcrypt.checkpw(password.encode("utf-8"), encoded.encode("utf-8"))
     except ValueError:

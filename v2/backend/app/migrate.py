@@ -9,7 +9,7 @@ from sqlalchemy import inspect, text
 from alembic import command
 from app.core.db import engine
 
-HEAD = "0002_modules"
+HEAD = "0003_ops"
 
 
 def _config() -> Config:
@@ -25,7 +25,12 @@ def _stamp_existing(sync_connection) -> None:
     if "alembic_version" in tables or "deals" not in tables:
         return
     columns = {column["name"] for column in inspector.get_columns("deals")}
-    revision = HEAD if "kind" in columns else "0001_initial"
+    if "legal_entities" in tables:
+        revision = HEAD
+    elif "kind" in columns:
+        revision = "0002_modules"
+    else:
+        revision = "0001_initial"
     sync_connection.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
     sync_connection.execute(text("DELETE FROM alembic_version"))
     sync_connection.execute(text("INSERT INTO alembic_version (version_num) VALUES (:revision)"), {"revision": revision})

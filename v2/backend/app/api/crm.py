@@ -1,5 +1,7 @@
+import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import current_user
+from app.core.config import get_settings
 from app.core.db import get_session
 from app.events import publish
 from app.models import (
@@ -26,6 +29,7 @@ from app.models import (
 from app.phones import normalize_phone
 from app.serialize import deal_card
 from app.services.messages import ingest_message, refresh_followups
+from app.storage import get_storage
 
 router = APIRouter(prefix="/api", tags=["crm"], dependencies=[Depends(current_user)])
 
@@ -317,7 +321,12 @@ async def reply(
         if not chat_id:
             raise HTTPException(422, "У сделки нет идентификатора чата")
         try:
-            result = await send_bridge_message(channel, chat_id, body)
+            file_path = None
+            if file_id:
+                stored = await session.get(StoredFile, file_id)
+                if stored is not None:
+                    file_path = str(Path(get_settings().storage_dir) / stored.storage_key)
+            result = await send_bridge_message(channel, chat_id, body, file_path=file_path)
             ext = str(result.get("message_id") or result.get("id") or datetime.now(UTC).timestamp())
         except BridgeError:
             ext = f"local:{channel}:{deal.id}:{datetime.now(UTC).timestamp()}"
@@ -339,7 +348,18 @@ async def reply(
         if contact is None or not contact.email:
             raise HTTPException(422, "У контакта нет email")
         mailbox = YandexMailbox()
-        raw = mailbox.send_smtp(to_addr=contact.email, subject=f"Medialive: {deal.title}", body=body)
+        attachments: list[tuple[str, bytes, str]] = []
+        if file_id:
+            stored = await session.get(StoredFile, file_id)
+            if stored is not None:
+                attachments.append((stored.filename, get_storage().get(stored.storage_key), stored.content_type or "application/pdf"))
+        raw = await asyncio.to_thread(
+            mailbox.send_smtp,
+            to_addr=contact.email,
+            subject=f"Medialive: {deal.title}",
+            body=body,
+            attachments=attachments,
+        )
         parsed = parse_raw_email(raw)
         thread = EmailThread(subject=parsed["subject"] or deal.title, deal_id=deal.id, contact_id=contact.id)
         session.add(thread)

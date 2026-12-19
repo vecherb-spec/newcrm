@@ -37,6 +37,8 @@ export type Deal = {
   followup_reason: string | null
   company: Company | null
   contact: Contact | null
+  telegram_chat_id?: string | null
+  max_chat_id?: string | null
   quotes?: Quote[]
   files?: { id: string; filename: string; kind: string; size: number }[]
   tasks?: { id: string; title: string; due_at: string | null; status: string; overdue: boolean }[]
@@ -99,10 +101,12 @@ export const api = {
   reply: (id: string, body: Record<string, unknown>) =>
     request(`/api/deals/${id}/reply`, { method: 'POST', body: JSON.stringify(body) }),
   search: (q: string) => request<{ deals: Deal[]; contacts: Contact[]; messages: { id: string; deal_id: string | null; body: string | null; channel: string }[] }>(`/api/search?q=${encodeURIComponent(q)}`),
-  kpOptions: () => request<{ modules: ModuleItem[]; rate: { value: number; date: string } }>('/api/kp/options'),
+  kpOptions: () => request<{ modules: ModuleItem[]; processors?: string[]; rate: { value: number; date: string } }>('/api/kp/options'),
+  snap: (width_mm: number, construction: string) =>
+    request<{ width_mm: number; height_mm: number }>(`/api/kp/snap?width_mm=${width_mm}&height_mm=${Math.round(width_mm * 9 / 16)}&construction=${construction}&ratio=16:9`),
   preview: (body: Record<string, unknown>) => request<Preview>('/api/kp/preview', { method: 'POST', body: JSON.stringify(body) }),
   saveQuote: (dealId: string, body: Record<string, unknown>) =>
-    request<{ id: string }>(`/api/deals/${dealId}/quotes`, { method: 'POST', body: JSON.stringify(body) }),
+    request<{ id: string; filename?: string }>(`/api/deals/${dealId}/quotes`, { method: 'POST', body: JSON.stringify(body) }),
   mailThreads: () => request<MailThread[]>('/api/mail/threads'),
   mailThread: (id: string) => request<{ id: string; subject: string; deal_id: string | null; messages: { id: string; body_text: string | null; from_addr: string | null; occurred_at: string | null }[] }>(`/api/mail/threads/${id}`),
   mailSync: () => request<{ synced: number; detail?: string }>('/api/mail/sync', { method: 'POST' }),
@@ -144,30 +148,97 @@ export const api = {
   audit: (entityId?: string) => request<AuditRow[]>(`/api/audit${entityId ? `?entity_id=${entityId}` : ''}`),
   assistant: () => request<AssistantFeed>('/api/assistant'),
   assistantNote: (body: string) => request('/api/assistant', { method: 'POST', body: JSON.stringify({ body }) }),
+  clearAssistant: () => request('/api/assistant', { method: 'DELETE' }),
+  legalEntities: () => request<LegalEntity[]>('/api/legal-entities'),
+  patchLegal: (code: string, body: Record<string, unknown>) => request(`/api/legal-entities/${code}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  accounts: () => request<AccountRow[]>('/api/finance/accounts'),
+  patchAccount: (id: string, opening_balance: number) => request(`/api/finance/accounts/${id}`, { method: 'PATCH', body: JSON.stringify({ opening_balance }) }),
+  refreshRate: () => request<UsdRate>('/api/finance/rate', { method: 'POST', body: JSON.stringify({}) }),
+  setRate: (value: number) => request<UsdRate>('/api/finance/rate', { method: 'POST', body: JSON.stringify({ value }) }),
+  ticketStatus: (id: string, body: Record<string, unknown>) => request(`/api/service/tickets/${id}/status`, { method: 'POST', body: JSON.stringify(body) }),
+  uploadDealFile: async (dealId: string, file: File, folder: string, docClass: string) => {
+    const data = new FormData()
+    data.append('file', file)
+    const response = await fetch(`/api/deals/${dealId}/files?folder=${folder}&doc_class=${docClass}`, { method: 'POST', body: data, credentials: 'include' })
+    if (!response.ok) throw new Error('Не удалось загрузить файл')
+    return response.json()
+  },
   backups: () => request<{ status: string; detail: string }>('/api/backups'),
   searchAll: (q: string) => request<SearchAll>(`/api/search/all?q=${encodeURIComponent(q)}`),
 }
 
 export type DocRow = { id: string; deal_id: string; doc_type: string; type_title: string; number: string; title: string; status: string; edo_status: string; pdf_file_id: string | null; docx_file_id: string | null }
-export type SupplierRow = { id: string; name: string; inn: string | null; paid_out: number }
-export type StockRow = { id: string; name: string; category: string; batch: string | null; qty_on_hand: number; deal_id: string | null }
+export type SupplierRow = { id: string; name: string; inn: string | null; kpp?: string | null; phone?: string | null; paid_out: number }
+export type StockRow = { id: string; name: string; category: string; batch: string | null; qty_on_hand: number; qty_reserved?: number; deal_id: string | null }
 export type InstallRow = { id: string; deal_id: string; title: string; address: string | null; status: string; delivery_status: string; scheduled_on: string | null }
-export type InstallCard = InstallRow & { crew: { id: string; name: string; role: string; phone: string | null }[]; delivery: { status: string; comment: string | null; geo: string | null }[]; frame_note: string | null }
-export type ServiceRow = { id: string; deal_id: string; client_name: string; site: string | null; screen_model: string | null; warranty_until: string | null; batch: string | null; modules_installed: number; spare_required: number; batch_stock: number }
-export type Dashboard = { turnover: number; revenue: number; balance: number; receivable: number; net_profit: number; leads: number; deals: number; installations: number; warranty: number; chart: { month: string; in: number; out: number }[] }
+export type InstallCard = InstallRow & {
+  crew: { id: string; name: string; role: string; phone: string | null }[]
+  delivery: { status: string; comment: string | null; geo: string | null }[]
+  frame_note: string | null
+  expenses?: { id: string; title: string; amount: number; category: string; place: string | null }[]
+  files?: { id: string; filename: string; folder: string; doc_class: string }[]
+}
+export type ServiceRow = { id: string; deal_id: string; client_name: string; site: string | null; screen_model: string | null; width_mm?: number | null; height_mm?: number | null; commissioned_on?: string | null; warranty_until: string | null; batch: string | null; modules_installed: number; spare_required: number; batch_stock: number }
+export type UsdRate = { value: number; date: string; previous: number | null; delta: number | null; source: string; updated_at: string | null }
+export type AccountRow = { id: string; name: string; legal_code: string; bank_name: string | null; account_number: string | null; opening_balance: number; balance: number; source: string }
+export type LegalEntity = { code: string; title: string; inn: string | null; bank_account: string | null; bank_corr_account: string | null; vat_mode: string }
+export type Dashboard = {
+  turnover: number
+  revenue: number
+  revenue_month_paid: number
+  revenue_month_deals: number
+  balance: number
+  receivable: number
+  net_profit: number
+  leads: number
+  lead_conversion: number
+  deals: number
+  installations: number
+  warranty: number
+  overdue_followups: number
+  vat_payable: number
+  input_vat: number
+  chart: { month: string; in: number; out: number }[]
+  usd: UsdRate
+  accounts: AccountRow[]
+  funnel: { code: string; name: string; count: number; amount: number }[]
+}
 export type Taxes = { outgoing_vat: number; input_vat: number; vat_payable: number; profit_tax: number; note: string }
 export type DealPnl = { revenue_without_vat: number; purchase: number; frame: number; installation: number; delivery: number; screen_profit: number; net_profit: number; expenses: { id: string; category: string; title: string; amount: number }[] }
 export type Archive = { folders: Record<string, { id: string; filename: string; doc_class: string }[]> }
 export type Notice = { id: string; title: string; body: string | null; is_read: boolean; deal_id: string | null }
 export type AuditRow = { id: string; actor_name: string | null; action: string; detail: string | null; created_at: string | null }
-export type AssistantFeed = { activity: { title: string; kind: string }[]; open_followups: number; messages: { id: string; role: string; body: string; author_name: string | null }[] }
+export type AssistantFeed = { activity: { title: string; kind: string }[]; open_followups: number; waiting?: boolean; messages: { id: string; role: string; body: string; author_name: string | null; status?: string }[] }
 export type SearchAll = { deals: Deal[]; leads: Deal[]; documents: DocRow[]; suppliers: SupplierRow[]; assets: { id: string; client_name: string; deal_id: string }[]; batches: { id: string; name: string; batch: string | null }[]; contacts: Contact[] }
 
 export type ModuleItem = { name: string; env: string; pitch: number; hz: number | null; usd: number; w: number; h: number }
 export type Preview = {
-  calc: { screen_price: number; frame: number; installation: number; delivery: number; processor: string; module: string; grid: number[] }
-  totals: { without_vat: number; with_vat: number }
-  economics: { screen_profit_rub: number; profit_rub: number; purchase_rub: number; frame_cost_rub: number }
+  calc: {
+    screen_price: number
+    frame: number
+    installation: number
+    delivery: number
+    processor: string
+    module: string
+    grid: number[]
+    size?: number[]
+    resolution?: number[]
+    area_m2?: number
+    pitch?: number
+    brightness_nit?: string
+    weight_kg?: number
+    power_avg_kw?: number
+    power_max_kw?: number
+    psu_count?: number
+    cards?: number
+    usd_total?: number
+    zip?: { modules?: number }
+    cabinets?: { cols: number; rows: number; count: number }
+  }
+  totals: { without_vat: number; with_vat: number; vat_amount?: number }
+  economics: { screen_profit_rub: number; profit_rub: number; purchase_rub: number; frame_cost_rub: number; margin_percent?: number }
+  purchase_rows?: { name: string; qty: number; usd_sum: number; rub_sum_no_vat: number }[]
+  snapped?: { width_mm: number; height_mm: number }
 }
 export type MailThread = { id: string; subject: string; deal_id: string | null; unread_count: number; last_message_at: string | null }
 export type CashRow = { id: string; direction: string; amount: number; occurred_on: string; purpose: string | null }

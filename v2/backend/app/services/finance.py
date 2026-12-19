@@ -1,4 +1,6 @@
+from collections import defaultdict
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,10 +10,13 @@ from app.models import CashflowEntry, Deal, DealExpense, Invoice, Quote
 VAT = Decimal("0.22")
 
 
-async def deal_pnl(session: AsyncSession, deal: Deal) -> dict:
-    quote = await session.scalar(
-        select(Quote).where(Quote.deal_id == deal.id, Quote.is_current.is_(True))
-    )
+def _pnl_row(
+    deal: Deal,
+    quote: Quote | None,
+    expenses: list[DealExpense],
+    invoices: list[Invoice],
+    cash: list[CashflowEntry],
+) -> dict:
     economics = ((quote.result_data or {}).get("economics") if quote else {}) or {}
     calc = ((quote.result_data or {}).get("calc") if quote else {}) or {}
     revenue = Decimal(str(deal.amount or (quote.total_without_vat if quote else 0) or 0))
@@ -20,15 +25,12 @@ async def deal_pnl(session: AsyncSession, deal: Deal) -> dict:
     installation = Decimal(str(economics.get("installation_rub") or calc.get("installation") or 0))
     delivery = Decimal(str(economics.get("delivery_rub") or calc.get("delivery") or 0))
     vat = (revenue * VAT).quantize(Decimal("0.01"))
-    expenses = (await session.scalars(select(DealExpense).where(DealExpense.deal_id == deal.id))).all()
     extra = sum((row.amount for row in expenses), Decimal("0"))
     recorded_install = sum((row.amount for row in expenses if row.category == "installation"), Decimal("0"))
     if recorded_install:
         installation = recorded_install
         extra = extra - recorded_install
     net = revenue - purchase - frame - installation - delivery - extra
-    invoices = (await session.scalars(select(Invoice).where(Invoice.deal_id == deal.id))).all()
-    cash = (await session.scalars(select(CashflowEntry).where(CashflowEntry.deal_id == deal.id))).all()
     received = sum((row.amount for row in cash if row.direction == "in"), Decimal("0"))
     spent = sum((row.amount for row in cash if row.direction == "out"), Decimal("0"))
     return {
@@ -68,3 +70,41 @@ async def deal_pnl(session: AsyncSession, deal: Deal) -> dict:
             for item in invoices
         ],
     }
+
+
+async def deals_pnl(session: AsyncSession, deals: list[Deal]) -> list[dict]:
+    if not deals:
+        return []
+    ids = [deal.id for deal in deals]
+    quotes = (
+        await session.scalars(select(Quote).where(Quote.deal_id.in_(ids), Quote.is_current.is_(True)))
+    ).all()
+    expenses = (await session.scalars(select(DealExpense).where(DealExpense.deal_id.in_(ids)))).all()
+    invoices = (await session.scalars(select(Invoice).where(Invoice.deal_id.in_(ids)))).all()
+    cash = (await session.scalars(select(CashflowEntry).where(CashflowEntry.deal_id.in_(ids)))).all()
+    quote_by_deal = {row.deal_id: row for row in quotes}
+    expenses_by_deal: dict[UUID, list[DealExpense]] = defaultdict(list)
+    invoices_by_deal: dict[UUID, list[Invoice]] = defaultdict(list)
+    cash_by_deal: dict[UUID, list[CashflowEntry]] = defaultdict(list)
+    for row in expenses:
+        expenses_by_deal[row.deal_id].append(row)
+    for row in invoices:
+        invoices_by_deal[row.deal_id].append(row)
+    for row in cash:
+        if row.deal_id:
+            cash_by_deal[row.deal_id].append(row)
+    return [
+        _pnl_row(
+            deal,
+            quote_by_deal.get(deal.id),
+            expenses_by_deal.get(deal.id, []),
+            invoices_by_deal.get(deal.id, []),
+            cash_by_deal.get(deal.id, []),
+        )
+        for deal in deals
+    ]
+
+
+async def deal_pnl(session: AsyncSession, deal: Deal) -> dict:
+    rows = await deals_pnl(session, [deal])
+    return rows[0]

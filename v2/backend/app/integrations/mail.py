@@ -103,7 +103,7 @@ class YandexMailbox:
         return self.settings.yandex_app_password.get_secret_value()
 
     def connect(self) -> imaplib.IMAP4_SSL:
-        client = imaplib.IMAP4_SSL(self.settings.yandex_imap_host, self.settings.yandex_imap_port)
+        client = imaplib.IMAP4_SSL(self.settings.yandex_imap_host, self.settings.yandex_imap_port, timeout=20)
         client.login(self.settings.yandex_imap_user, self._password())
         return client
 
@@ -119,7 +119,7 @@ class YandexMailbox:
             uidnext = int(text.split("UIDNEXT")[1].split()[0].strip("()"))
         return uidvalidity, uidnext
 
-    def fetch_since(self, folder: str, last_uid: int) -> list[tuple[int, bytes]]:
+    def fetch_since(self, folder: str, last_uid: int, limit: int = 30) -> list[tuple[int, bytes]]:
         client = self.connect()
         try:
             client.select(folder, readonly=True)
@@ -127,12 +127,14 @@ class YandexMailbox:
             typ, data = client.uid("search", None, f"UID {start}:*")
             if typ != "OK" or not data or not data[0]:
                 return []
+            uids = [int(raw_uid) for raw_uid in data[0].split() if int(raw_uid) > last_uid]
+            if last_uid <= 0 and len(uids) > limit:
+                uids = uids[-limit:]
+            else:
+                uids = uids[:limit]
             found: list[tuple[int, bytes]] = []
-            for raw_uid in data[0].split():
-                uid = int(raw_uid)
-                if uid <= last_uid:
-                    continue
-                typ, fetched = client.uid("fetch", raw_uid, "(RFC822)")
+            for uid in uids:
+                typ, fetched = client.uid("fetch", str(uid), "(RFC822)")
                 if typ != "OK" or not fetched:
                     continue
                 for item in fetched:
@@ -170,7 +172,15 @@ class YandexMailbox:
             except Exception:
                 pass
 
-    def send_smtp(self, *, to_addr: str, subject: str, body: str, in_reply_to: str | None = None) -> bytes:
+    def send_smtp(
+        self,
+        *,
+        to_addr: str,
+        subject: str,
+        body: str,
+        in_reply_to: str | None = None,
+        attachments: list[tuple[str, bytes, str]] | None = None,
+    ) -> bytes:
         message = EmailMessage()
         message["From"] = self.settings.yandex_imap_user
         message["To"] = to_addr
@@ -180,6 +190,14 @@ class YandexMailbox:
             message["In-Reply-To"] = in_reply_to
             message["References"] = in_reply_to
         message.set_content(body)
+        for filename, data, content_type in attachments or []:
+            maintype, _, subtype = (content_type or "application/octet-stream").partition("/")
+            message.add_attachment(
+                data,
+                maintype=maintype or "application",
+                subtype=subtype or "octet-stream",
+                filename=filename,
+            )
         raw = message.as_bytes()
         with smtplib.SMTP_SSL(self.settings.yandex_smtp_host, self.settings.yandex_smtp_port, timeout=30) as smtp:
             smtp.login(self.settings.yandex_imap_user, self._password())

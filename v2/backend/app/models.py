@@ -250,6 +250,7 @@ class CashflowEntry(UUIDTimestampMixin, Base):
     source: Mapped[str] = mapped_column(String(40), default="manual")
     external_id: Mapped[str | None] = mapped_column(String(120), unique=True)
     supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    account_id: Mapped[UUID | None] = mapped_column(ForeignKey("cash_accounts.id"), index=True)
     vat_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
 
@@ -478,6 +479,50 @@ class AssistantMessage(UUIDTimestampMixin, Base):
     role: Mapped[str] = mapped_column(String(20), default="user")
     body: Mapped[str] = mapped_column(Text)
     author_name: Mapped[str | None] = mapped_column(String(160))
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", index=True)
+
+
+class LegalEntity(UUIDTimestampMixin, Base):
+    __tablename__ = "legal_entities"
+
+    code: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(20), default="ooo")
+    inn: Mapped[str | None] = mapped_column(String(12))
+    kpp: Mapped[str | None] = mapped_column(String(9))
+    ogrn: Mapped[str | None] = mapped_column(String(15))
+    legal_address: Mapped[str | None] = mapped_column(Text)
+    director: Mapped[str | None] = mapped_column(String(160))
+    bank_name: Mapped[str | None] = mapped_column(String(255))
+    bank_bik: Mapped[str | None] = mapped_column(String(9))
+    bank_inn: Mapped[str | None] = mapped_column(String(12))
+    bank_kpp: Mapped[str | None] = mapped_column(String(9))
+    bank_account: Mapped[str | None] = mapped_column(String(34))
+    bank_corr_account: Mapped[str | None] = mapped_column(String(34))
+    phone: Mapped[str | None] = mapped_column(String(40))
+    email: Mapped[str | None] = mapped_column(String(255))
+    vat_mode: Mapped[str] = mapped_column(String(20), default="vat22")
+    brand: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class CashAccount(UUIDTimestampMixin, Base):
+    __tablename__ = "cash_accounts"
+
+    name: Mapped[str] = mapped_column(String(160))
+    legal_code: Mapped[str] = mapped_column(String(40), index=True)
+    bank_name: Mapped[str | None] = mapped_column(String(255))
+    account_number: Mapped[str | None] = mapped_column(String(34))
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    source: Mapped[str] = mapped_column(String(20), default="manual")
+
+
+class UsdRate(UUIDTimestampMixin, Base):
+    __tablename__ = "usd_rates"
+
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    rate_date: Mapped[str] = mapped_column(String(20), index=True)
+    previous_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    source: Mapped[str] = mapped_column(String(40), default="cbr")
 
 
 class BackupRun(UUIDTimestampMixin, Base):

@@ -5,6 +5,7 @@ description = "Medialive CRM/ERP v2 — lightweight FastAPI backend"
 requires-python = ">=3.12"
 dependencies = [
   "alembic>=1.13",
+  "argon2-cffi>=23.1",
   "arq>=0.26",
   "asyncpg>=0.29",
   "bcrypt>=4.2",
@@ -16,6 +17,7 @@ dependencies = [
   "openpyxl>=3.1",
   "pillow>=10",
   "PyJWT>=2.14.0",
+  "qrcode>=8.0",
   "pydantic-settings>=2.6",
   "python-multipart>=0.0.12",
   "redis>=5.2",

@@ -20,7 +20,8 @@ from app.models import (
 from app.services.archive import place_in_archive
 from app.services.notify import notify
 
-INSTALL_STATUSES = ("created", "waiting_date", "in_progress", "completed", "incomplete", "overdue")
+INSTALL_STATUSES = ("created", "planned", "waiting_date", "in_progress", "completed", "incomplete", "overdue", "delayed")
+STATUS_ALIASES = {"planned": "created", "delayed": "overdue"}
 DELIVERY_STATUSES = ("waiting", "shipped", "in_transit", "arrived")
 
 
@@ -146,7 +147,7 @@ async def complete_installation(session: AsyncSession, installation: Installatio
     asset.width_mm = deal.width_mm if deal else None
     asset.height_mm = deal.height_mm if deal else None
     asset.commissioned_on = date.today()
-    asset.warranty_until = date.today() + timedelta(days=365 * 2)
+    asset.warranty_until = date.today() + timedelta(days=365 * 3)
     asset.serials = batch_row.serials if batch_row else None
     asset.batch = batch_row.batch if batch_row else None
     asset.modules_installed = modules

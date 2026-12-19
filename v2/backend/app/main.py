@@ -1,26 +1,28 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import Cookie, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.models  # noqa: F401
 from app.api.auth import router as auth_router
 from app.api.crm import router as crm_router
-from app.api.deps import current_user
 from app.api.files import router as files_router
 from app.api.finance import router as finance_router
 from app.api.integrations import router as integrations_router
 from app.api.mail import router as mail_router
+from app.api.modules import assistant_bot_router
 from app.api.modules import router as modules_router
 from app.api.quotes import router as quotes_router
 from app.api.webhooks import router as webhooks_router
 from app.core.config import get_settings
-from app.core.db import get_session, session_factory
+from app.core.db import session_factory
+from app.core.security import decode_access_token
 from app.events import subscribe
 from app.migrate import upgrade_database
+from app.models import User
 from app.services.bootstrap import ensure_bootstrap
 
 settings = get_settings()
@@ -60,6 +62,7 @@ app.include_router(mail_router)
 app.include_router(finance_router)
 app.include_router(integrations_router)
 app.include_router(modules_router)
+app.include_router(assistant_bot_router)
 
 
 @app.get("/health")
@@ -68,5 +71,16 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/api/events")
-async def events(_user=Depends(current_user), _session: AsyncSession = Depends(get_session)):
+async def events(ml_session: str | None = Cookie(default=None, alias="ml_session")):
+    if not ml_session:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Нужна авторизация")
+    try:
+        payload = decode_access_token(ml_session)
+        user_id = UUID(str(payload["sub"]))
+    except Exception as error:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Сессия недействительна") from error
+    async with session_factory() as session:
+        user = await session.get(User, user_id)
+        if user is None or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Пользователь не найден")
     return StreamingResponse(subscribe(), media_type="text/event-stream")

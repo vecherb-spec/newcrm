@@ -1,3 +1,4 @@
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -17,6 +18,8 @@ router = APIRouter(prefix="/api", tags=["files"], dependencies=[Depends(current_
 async def upload_file(
     deal_id: UUID,
     file: UploadFile = File(...),
+    folder: str = "documents",
+    doc_class: str = "other",
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     deal = await session.get(Deal, deal_id)
@@ -36,6 +39,8 @@ async def upload_file(
         size=stored.size,
         sha256=stored.sha256,
         kind="attachment",
+        folder=folder,
+        doc_class=doc_class,
     )
     session.add(row)
     await session.commit()
@@ -48,10 +53,14 @@ async def download_file(file_id: UUID, session: AsyncSession = Depends(get_sessi
     if row is None:
         raise HTTPException(404, "Файл не найден")
     data = get_storage().get(row.storage_key)
+    filename = row.filename or str(row.id)
+    ascii_name = filename.encode("ascii", "ignore").decode() or "file"
     return Response(
         content=data,
         media_type=row.content_type or "application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{row.id}"'},
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
+        },
     )
 
 

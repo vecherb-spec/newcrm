@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models import IntegrationFlag, NumberCounter, PipelineStage, User
+from app.services.legal import ensure_legal_entities
 from app.stages import DEFAULT_STAGES
 
 INTEGRATIONS = ("tbank", "bidzaar", "diadoc", "yandex_disk", "email", "max", "telegram")
@@ -29,6 +30,9 @@ async def ensure_bootstrap(session: AsyncSession) -> User:
         session.add(NumberCounter(name="quote", last_value=0))
     if await session.get(NumberCounter, "invoice") is None:
         session.add(NumberCounter(name="invoice", last_value=0))
+    if await session.get(NumberCounter, "document") is None:
+        session.add(NumberCounter(name="document", last_value=0))
+    await ensure_legal_entities(session)
 
     user = await session.scalar(select(User).where(User.email == settings.admin_email))
     if user is None:
