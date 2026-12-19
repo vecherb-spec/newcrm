@@ -31,6 +31,15 @@ npm install
 npm run dev
 ```
 
+Схема обновляется через Alembic, без пересоздания базы:
+
+```bash
+cd v2/backend
+alembic upgrade head
+```
+
+На уже поднятой базе, созданной через `create_all`, старт приложения сам ставит ревизию и докатывает `0002_modules`.
+
 Проверки: `pytest` в `v2/backend`, `npm run build` в `v2/frontend`.
 
 ## Миграция из v1

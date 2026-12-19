@@ -153,11 +153,11 @@ async def migrate() -> dict:
                     INSERT INTO deals (
                       id, created_at, updated_at, title, stage_code, source, amount, company_id, contact_id,
                       responsible_user_id, next_contact_at, lost_reason, env, placement, construction,
-                      pitch, width_mm, height_mm, installation, followup_needed, v1_id, specs
+                      pitch, width_mm, height_mm, installation, followup_needed, v1_id, specs, kind, lead_status
                     ) VALUES (
                       :id, :created_at, :updated_at, :title, :stage_code, :source, :amount, :company_id, :contact_id,
                       NULL, :next_contact_at, :lost_reason, :env, :placement, :construction,
-                      :pitch, :width_mm, :height_mm, :installation, false, :v1_id, CAST(:specs AS json)
+                      :pitch, :width_mm, :height_mm, :installation, false, :v1_id, CAST(:specs AS json), 'deal', 'converted'
                     )
                     ON CONFLICT (id) DO UPDATE SET
                       title = EXCLUDED.title,

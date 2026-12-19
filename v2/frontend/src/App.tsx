@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { api, money, type Deal, type FeedItem, type ModuleItem, type Stage, type User } from './api'
+import { api, money, type Deal, type FeedItem, type ModuleItem, type SearchAll, type Stage, type User } from './api'
+import { AssistantPanel, DashboardPage, DealOps, DocumentsPage, FinanceExtras, InstallationPage, InstallationsPage, LeadsPage, NoticeBell, ServicePage, WarehousePage } from './pages'
 
 type Theme = 'light' | 'dark' | 'system'
 
@@ -94,13 +95,23 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
           <p className="text-xs text-[var(--color-muted)] md:mt-1">{user.full_name}</p>
         </div>
         <nav className="mt-4 flex gap-2 overflow-x-auto md:flex-col">
-          <NavLink to="/" icon={<Kanban size={16} />} label="Воронка" />
+          <p className="hidden px-3 text-[10px] uppercase tracking-wide text-[var(--color-muted)] md:block">Продажи</p>
+          <NavLink to="/" icon={<Kanban size={16} />} label="Дашборд" />
+          <NavLink to="/leads" icon={<Kanban size={16} />} label="Лиды" />
+          <NavLink to="/deals" icon={<Kanban size={16} />} label="Сделки" />
           <NavLink to="/mail" icon={<Mail size={16} />} label="Почта" />
+          <p className="hidden px-3 pt-2 text-[10px] uppercase tracking-wide text-[var(--color-muted)] md:block">Операции</p>
+          <NavLink to="/documents" icon={<Kanban size={16} />} label="Документы" />
+          <NavLink to="/warehouse" icon={<Kanban size={16} />} label="Склад" />
+          <NavLink to="/installations" icon={<Kanban size={16} />} label="Монтажи" />
+          <NavLink to="/service" icon={<Kanban size={16} />} label="Сервис" />
+          <p className="hidden px-3 pt-2 text-[10px] uppercase tracking-wide text-[var(--color-muted)] md:block">Учёт</p>
           <NavLink to="/finance" icon={<Banknote size={16} />} label="Финансы" />
           <NavLink to="/settings" icon={<Settings size={16} />} label="Настройки" />
         </nav>
         <div className="mt-4 flex gap-2">
           <button onClick={() => setPalette(true)} className="rounded-lg border border-[var(--color-line)] px-2 py-1 text-xs">⌘K</button>
+          <NoticeBell />
           <button onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')} className="rounded-lg border border-[var(--color-line)] px-2 py-1">
             {theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />}
           </button>
@@ -109,14 +120,23 @@ function Shell({ user, theme, setTheme, onLogout }: { user: User; theme: Theme; 
       </aside>
       <main className="min-w-0 p-4 md:p-6">
         <Routes>
-          <Route path="/" element={<Pipeline />} />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/leads" element={<LeadsPage />} />
+          <Route path="/leads/:id" element={<DealPage />} />
+          <Route path="/deals" element={<Pipeline />} />
           <Route path="/deals/:id" element={<DealPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/warehouse" element={<WarehousePage />} />
+          <Route path="/installations" element={<InstallationsPage />} />
+          <Route path="/installations/:id" element={<InstallationPage />} />
+          <Route path="/service" element={<ServicePage />} />
           <Route path="/mail" element={<MailPage />} />
           <Route path="/finance" element={<FinancePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
+      <AssistantPanel />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   )
@@ -249,6 +269,7 @@ function CreateDeal({ onClose, onCreated }: { onClose: () => void; onCreated: (i
 
 function DealPage() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const [deal, setDeal] = useState<Deal | null>(null)
   const [feed, setFeed] = useState<FeedItem[]>([])
   const [tab, setTab] = useState<'quotes' | 'finance' | 'files' | 'install'>('quotes')
@@ -287,9 +308,12 @@ function DealPage() {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
       <section className="space-y-4">
         <div>
-          <Link to="/" className="text-sm text-[var(--color-muted)]">← Воронка</Link>
+          <Link to={deal.kind === 'lead' ? '/leads' : '/deals'} className="text-sm text-[var(--color-muted)]">{deal.kind === 'lead' ? '← Лиды' : '← Сделки'}</Link>
           <h1 className="mt-1 text-2xl font-semibold">{deal.title}</h1>
-          <p className="tabular text-sm text-[var(--color-muted)]">{money(deal.amount)} без НДС</p>
+          <p className="tabular text-sm text-[var(--color-muted)]">{money(deal.amount)} без НДС · {deal.env === 'outdoor' ? 'улица' : 'интерьер'} · {deal.width_mm || '—'}×{deal.height_mm || '—'}</p>
+          {deal.kind === 'lead' && (
+            <button className="mt-2 rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm text-white" onClick={() => void api.convertLead(deal.id).then(() => navigate(`/deals/${deal.id}`))}>Перевести в сделку</button>
+          )}
         </div>
         <div className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)] p-4">
           <h2 className="font-medium">Клиент</h2>
@@ -356,7 +380,7 @@ function DealPage() {
         {tab === 'files' && (
           <ul className="text-sm">{(deal.files || []).map((file) => <li key={file.id}><a href={`/api/files/${file.id}`}>{file.filename}</a></li>)}</ul>
         )}
-        {tab === 'install' && <p className="text-sm">Каркас заказывается на производстве и всегда входит в затраты. Монтаж: {deal.installation}.</p>}
+        {tab === 'install' && <DealOps dealId={deal.id} />}
       </section>
       <section className="flex min-h-[70vh] flex-col rounded-2xl border border-[var(--color-line)] bg-[var(--color-panel)]">
         <div className="border-b border-[var(--color-line)] px-4 py-3 font-medium">Лента</div>
@@ -428,6 +452,7 @@ function FinancePage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Финансы</h1>
+      <FinanceExtras />
       <section>
         <h2 className="font-medium">P&L по сделкам</h2>
         <div className="mt-2 overflow-x-auto">
@@ -462,7 +487,13 @@ function FinancePage() {
 
 function SettingsPage() {
   const [items, setItems] = useState<Awaited<ReturnType<typeof api.integrations>>>([])
-  useEffect(() => { void api.integrations().then(setItems) }, [])
+  const [audit, setAudit] = useState<Awaited<ReturnType<typeof api.audit>>>([])
+  const [backup, setBackup] = useState('')
+  useEffect(() => {
+    void api.integrations().then(setItems)
+    void api.audit().then(setAudit)
+    void api.backups().then((row) => setBackup(row.detail))
+  }, [])
   return (
     <div>
       <h1 className="text-2xl font-semibold">Настройки → Интеграции</h1>
@@ -481,17 +512,25 @@ function SettingsPage() {
           </article>
         ))}
       </div>
+      <section className="mt-6">
+        <h2 className="font-medium">Бэкапы PostgreSQL</h2>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">{backup || 'Проверка…'}</p>
+      </section>
+      <section className="mt-6">
+        <h2 className="font-medium">История изменений</h2>
+        <ul className="mt-2 text-sm">{audit.map((row) => <li key={row.id}>{row.created_at} · {row.actor_name} · {row.action} · {row.detail}</li>)}</ul>
+      </section>
     </div>
   )
 }
 
 function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('')
-  const [result, setResult] = useState<Awaited<ReturnType<typeof api.search>> | null>(null)
+  const [result, setResult] = useState<SearchAll | null>(null)
   const navigate = useNavigate()
   useEffect(() => {
     if (q.trim().length < 2) return
-    const handle = setTimeout(() => { void api.search(q).then(setResult) }, 200)
+    const handle = setTimeout(() => { void api.searchAll(q).then(setResult) }, 200)
     return () => clearTimeout(handle)
   }, [q])
   return (
@@ -499,8 +538,12 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
       <div className="mx-auto mt-24 max-w-xl rounded-2xl bg-[var(--color-panel)] p-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-[var(--color-line)] pb-2"><Search size={16} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Сделки, клиенты, сообщения" className="w-full bg-transparent outline-none" /></div>
         <div className="mt-3 max-h-80 overflow-y-auto text-sm">
+          {result?.leads.map((deal) => <button key={deal.id} className="block w-full py-1 text-left" onClick={() => { navigate(`/leads/${deal.id}`); onClose() }}>Лид · {deal.title}</button>)}
           {result?.deals.map((deal) => <button key={deal.id} className="block w-full py-1 text-left" onClick={() => { navigate(`/deals/${deal.id}`); onClose() }}>{deal.title}</button>)}
-          {result?.messages.map((item) => <p key={item.id} className="py-1 text-[var(--color-muted)]">{item.channel}: {item.body}</p>)}
+          {result?.documents.map((item) => <button key={item.id} className="block w-full py-1 text-left" onClick={() => { navigate('/documents'); onClose() }}>{item.title}</button>)}
+          {result?.suppliers.map((item) => <p key={item.id} className="py-1">Поставщик · {item.name}</p>)}
+          {result?.batches.map((item) => <p key={item.id} className="py-1">Партия {item.batch} · {item.name}</p>)}
+          {result?.assets.map((item) => <button key={item.id} className="block w-full py-1 text-left" onClick={() => { navigate('/service'); onClose() }}>{item.client_name}</button>)}
         </div>
       </div>
     </div>

@@ -86,9 +86,10 @@ async def list_deals(
     q: str | None = None,
     stage: str | None = None,
     followup: bool = False,
+    kind: str = "deal",
     session: AsyncSession = Depends(get_session),
 ) -> list[dict]:
-    stmt = select(Deal).options(selectinload(Deal.company), selectinload(Deal.contact)).order_by(Deal.updated_at.desc())
+    stmt = select(Deal).options(selectinload(Deal.company), selectinload(Deal.contact)).where(Deal.kind == kind).order_by(Deal.updated_at.desc())
     if stage:
         stmt = stmt.where(Deal.stage_code == stage)
     if followup:
@@ -126,6 +127,7 @@ async def create_deal(payload: DealIn, session: AsyncSession = Depends(get_sessi
         company_id=company.id if company else None,
         contact_id=contact.id if contact else None,
         responsible_user_id=user.id,
+        kind="deal",
         env=payload.env,
         placement=payload.placement,
         construction=payload.construction,

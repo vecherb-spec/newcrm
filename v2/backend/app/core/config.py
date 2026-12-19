@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     yandex_disk_token: SecretStr | None = None
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    assistant_telegram_chat_id: str | None = None
+    backup_dir: str = "/data/backups"
 
     @model_validator(mode="after")
     def reject_default_production_secret(self) -> "Settings":

@@ -57,6 +57,8 @@ async def _ensure_deal_for_chat(
         title=contact.name,
         stage_code="NEW_LEAD",
         source=channel,
+        kind="lead",
+        lead_status="new",
         contact_id=contact.id,
         max_chat_id=chat_id if channel == "max" else None,
         telegram_chat_id=chat_id if channel == "telegram" else None,
@@ -149,6 +151,8 @@ async def telegram_webhook(
                     title=parsed.name or "Заявка LED",
                     stage_code="NEW_LEAD",
                     source="marquiz",
+                    kind="lead",
+                    lead_status="new",
                     contact_id=contact.id,
                     company_id=company.id if company else None,
                     width_mm=parsed.width_mm,
@@ -159,6 +163,9 @@ async def telegram_webhook(
                 )
                 session.add(deal)
                 await session.flush()
+                from app.services.notify import notify
+
+                await notify(session, kind="new_lead", title="Новый лид", body=deal.title, deal_id=deal.id)
                 created_deals += 1
                 existing = deal
             if message_id:

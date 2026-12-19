@@ -35,6 +35,8 @@ def deal_card(deal, company=None, contact=None) -> dict:
         "installation": deal.installation,
         "max_chat_id": deal.max_chat_id,
         "telegram_chat_id": deal.telegram_chat_id,
+        "kind": getattr(deal, "kind", "deal"),
+        "lead_status": getattr(deal, "lead_status", "new"),
         "followup_needed": deal.followup_needed,
         "followup_reason": deal.followup_reason,
         "next_contact_at": deal.next_contact_at.isoformat() if deal.next_contact_at else None,

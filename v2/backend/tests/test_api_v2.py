@@ -1,33 +1,7 @@
 
-import pytest
 from fastapi.testclient import TestClient
 
-from app.core.db import Base, engine, session_factory
-from app.main import app
-from app.services.bootstrap import ensure_bootstrap
-
-
-@pytest.fixture(scope="module")
-def client():
-    async def prepare():
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-            await connection.run_sync(Base.metadata.create_all)
-        async with session_factory() as session:
-            await ensure_bootstrap(session)
-
-    import asyncio
-
-    asyncio.run(prepare())
-    asyncio.run(engine.dispose())
-    with TestClient(app) as test_client:
-        yield test_client
-
-
-def login(client: TestClient) -> None:
-    response = client.post("/api/auth/login", json={"login": "owner", "password": "change-me-now-12"})
-    assert response.status_code == 200, response.text
-    assert "ml_session" in response.cookies
+from tests.conftest import login
 
 
 def test_health_and_login(client: TestClient) -> None:
@@ -120,3 +94,8 @@ def test_marquiz_creates_deal_once(client: TestClient) -> None:
     assert first.status_code == 200
     assert first.json()["created_deals"] == 1
     assert second.json()["created_deals"] == 0
+    leads = client.get("/api/leads")
+    assert leads.status_code == 200
+    assert any(item["source"] == "marquiz" and item["kind"] == "lead" for item in leads.json())
+    deals = client.get("/api/deals")
+    assert all(item.get("kind", "deal") == "deal" for item in deals.json())

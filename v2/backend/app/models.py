@@ -102,6 +102,9 @@ class Deal(UUIDTimestampMixin, Base):
     followup_reason: Mapped[str | None] = mapped_column(String(80))
     v1_id: Mapped[str | None] = mapped_column(String(36), unique=True)
     specs: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    kind: Mapped[str] = mapped_column(String(16), default="deal", server_default="deal", index=True)
+    lead_status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", index=True)
+    converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     company: Mapped[Company | None] = relationship()
     contact: Mapped[Contact | None] = relationship()
@@ -184,6 +187,9 @@ class StoredFile(UUIDTimestampMixin, Base):
     size: Mapped[int] = mapped_column(Integer, default=0)
     sha256: Mapped[str | None] = mapped_column(String(64))
     kind: Mapped[str] = mapped_column(String(40), default="attachment")
+    folder: Mapped[str] = mapped_column(String(40), default="documents", server_default="documents", index=True)
+    doc_class: Mapped[str] = mapped_column(String(40), default="other", server_default="other", index=True)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class Quote(UUIDTimestampMixin, Base):
@@ -243,6 +249,8 @@ class CashflowEntry(UUIDTimestampMixin, Base):
     inn: Mapped[str | None] = mapped_column(String(12), index=True)
     source: Mapped[str] = mapped_column(String(40), default="manual")
     external_id: Mapped[str | None] = mapped_column(String(120), unique=True)
+    supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    vat_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
 
 
 class Tender(UUIDTimestampMixin, Base):
@@ -280,3 +288,202 @@ class EdoDocument(UUIDTimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(40), default="draft")
     packet_note: Mapped[str | None] = mapped_column(Text)
+
+
+class Document(UUIDTimestampMixin, Base):
+    __tablename__ = "documents"
+
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    quote_id: Mapped[UUID | None] = mapped_column(ForeignKey("quotes.id"), index=True)
+    doc_type: Mapped[str] = mapped_column(String(40), index=True)
+    number: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
+    invoice_kind: Mapped[str | None] = mapped_column(String(20))
+    pdf_file_id: Mapped[UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    docx_file_id: Mapped[UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    edo_status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class Supplier(UUIDTimestampMixin, Base):
+    __tablename__ = "suppliers"
+
+    name: Mapped[str] = mapped_column(String(255), index=True)
+    inn: Mapped[str | None] = mapped_column(String(12), index=True)
+    kpp: Mapped[str | None] = mapped_column(String(9))
+    bank_account: Mapped[str | None] = mapped_column(String(34))
+    bank_bik: Mapped[str | None] = mapped_column(String(9))
+    phone: Mapped[str | None] = mapped_column(String(40))
+    email: Mapped[str | None] = mapped_column(String(255))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class WarehouseItem(UUIDTimestampMixin, Base):
+    __tablename__ = "warehouse_items"
+
+    sku: Mapped[str] = mapped_column(String(80), index=True)
+    name: Mapped[str] = mapped_column(String(255), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    pitch: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
+    hz: Mapped[int | None] = mapped_column(Integer)
+    batch: Mapped[str | None] = mapped_column(String(80), index=True)
+    unit: Mapped[str] = mapped_column(String(20), default="шт")
+    qty_on_hand: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    qty_reserved: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    deal_id: Mapped[UUID | None] = mapped_column(ForeignKey("deals.id"), index=True)
+    supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    serials: Mapped[str | None] = mapped_column(Text)
+
+
+class SupplierOrder(UUIDTimestampMixin, Base):
+    __tablename__ = "supplier_orders"
+
+    supplier_id: Mapped[UUID] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    deal_id: Mapped[UUID | None] = mapped_column(ForeignKey("deals.id"), index=True)
+    number: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="ordered")
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    invoice_number: Mapped[str | None] = mapped_column(String(80))
+    paid: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class StockMovement(UUIDTimestampMixin, Base):
+    __tablename__ = "stock_movements"
+
+    item_id: Mapped[UUID] = mapped_column(ForeignKey("warehouse_items.id"), index=True)
+    supplier_id: Mapped[UUID | None] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    deal_id: Mapped[UUID | None] = mapped_column(ForeignKey("deals.id"), index=True)
+    order_id: Mapped[UUID | None] = mapped_column(ForeignKey("supplier_orders.id"), index=True)
+    direction: Mapped[str] = mapped_column(String(16), index=True)
+    qty: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    batch: Mapped[str | None] = mapped_column(String(80), index=True)
+    comment: Mapped[str | None] = mapped_column(Text)
+
+
+class Installation(UUIDTimestampMixin, Base):
+    __tablename__ = "installations"
+
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    address: Mapped[str | None] = mapped_column(Text)
+    scheduled_on: Mapped[date | None] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="created", index=True)
+    delivery_status: Mapped[str] = mapped_column(String(30), default="waiting", index=True)
+    frame_note: Mapped[str | None] = mapped_column(Text)
+    drawing_file_id: Mapped[UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InstallationCrew(UUIDTimestampMixin, Base):
+    __tablename__ = "installation_crew"
+
+    installation_id: Mapped[UUID] = mapped_column(ForeignKey("installations.id"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    role: Mapped[str] = mapped_column(String(80), default="монтажник")
+    phone: Mapped[str | None] = mapped_column(String(40))
+
+
+class DeliveryEvent(UUIDTimestampMixin, Base):
+    __tablename__ = "delivery_events"
+
+    installation_id: Mapped[UUID] = mapped_column(ForeignKey("installations.id"), index=True)
+    status: Mapped[str] = mapped_column(String(30))
+    comment: Mapped[str | None] = mapped_column(Text)
+    geo: Mapped[str | None] = mapped_column(String(120))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InstallationExpense(UUIDTimestampMixin, Base):
+    __tablename__ = "installation_expenses"
+
+    installation_id: Mapped[UUID] = mapped_column(ForeignKey("installations.id"), index=True)
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(40), default="installation")
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    with_vat: Mapped[bool] = mapped_column(Boolean, default=True)
+    place: Mapped[str | None] = mapped_column(String(255))
+    receipt_file_id: Mapped[UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+
+
+class DealExpense(UUIDTimestampMixin, Base):
+    __tablename__ = "deal_expenses"
+
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    installation_id: Mapped[UUID | None] = mapped_column(ForeignKey("installations.id"), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    with_vat: Mapped[bool] = mapped_column(Boolean, default=False)
+    vat_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    receipt_file_id: Mapped[UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    source: Mapped[str] = mapped_column(String(40), default="manual")
+
+
+class ServiceAsset(UUIDTimestampMixin, Base):
+    __tablename__ = "service_assets"
+
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    installation_id: Mapped[UUID | None] = mapped_column(ForeignKey("installations.id"), index=True)
+    client_name: Mapped[str] = mapped_column(String(255))
+    site: Mapped[str | None] = mapped_column(Text)
+    screen_model: Mapped[str | None] = mapped_column(String(160))
+    width_mm: Mapped[int | None] = mapped_column(Integer)
+    height_mm: Mapped[int | None] = mapped_column(Integer)
+    commissioned_on: Mapped[date | None] = mapped_column(Date)
+    warranty_until: Mapped[date | None] = mapped_column(Date, index=True)
+    serials: Mapped[str | None] = mapped_column(Text)
+    batch: Mapped[str | None] = mapped_column(String(80), index=True)
+    modules_installed: Mapped[int] = mapped_column(Integer, default=0)
+    spare_required: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ServiceTicket(UUIDTimestampMixin, Base):
+    __tablename__ = "service_tickets"
+
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("service_assets.id"), index=True)
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30), default="warranty")
+    title: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(30), default="open", index=True)
+    body: Mapped[str | None] = mapped_column(Text)
+
+
+class Notification(UUIDTimestampMixin, Base):
+    __tablename__ = "notifications"
+
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    body: Mapped[str | None] = mapped_column(Text)
+    deal_id: Mapped[UUID | None] = mapped_column(ForeignKey("deals.id"), index=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    telegram_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AuditLog(UUIDTimestampMixin, Base):
+    __tablename__ = "audit_log"
+
+    actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    actor_name: Mapped[str | None] = mapped_column(String(160))
+    entity: Mapped[str] = mapped_column(String(40), index=True)
+    entity_id: Mapped[str] = mapped_column(String(36), index=True)
+    action: Mapped[str] = mapped_column(String(40))
+    detail: Mapped[str | None] = mapped_column(Text)
+
+
+class AssistantMessage(UUIDTimestampMixin, Base):
+    __tablename__ = "assistant_messages"
+
+    role: Mapped[str] = mapped_column(String(20), default="user")
+    body: Mapped[str] = mapped_column(Text)
+    author_name: Mapped[str | None] = mapped_column(String(160))
+
+
+class BackupRun(UUIDTimestampMixin, Base):
+    __tablename__ = "backup_runs"
+
+    status: Mapped[str] = mapped_column(String(20), default="unknown")
+    path: Mapped[str | None] = mapped_column(String(500))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[str | None] = mapped_column(Text)

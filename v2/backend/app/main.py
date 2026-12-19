@@ -14,11 +14,13 @@ from app.api.files import router as files_router
 from app.api.finance import router as finance_router
 from app.api.integrations import router as integrations_router
 from app.api.mail import router as mail_router
+from app.api.modules import router as modules_router
 from app.api.quotes import router as quotes_router
 from app.api.webhooks import router as webhooks_router
 from app.core.config import get_settings
-from app.core.db import Base, engine, get_session, session_factory
+from app.core.db import get_session, session_factory
 from app.events import subscribe
+from app.migrate import upgrade_database
 from app.services.bootstrap import ensure_bootstrap
 
 settings = get_settings()
@@ -35,8 +37,7 @@ async def lifespan(_app: FastAPI):
         import os
 
         os.environ["PRICE_HISTORY_DIR"] = settings.price_history_dir
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    await upgrade_database()
     async with session_factory() as session:
         await ensure_bootstrap(session)
     yield
@@ -58,6 +59,7 @@ app.include_router(files_router)
 app.include_router(mail_router)
 app.include_router(finance_router)
 app.include_router(integrations_router)
+app.include_router(modules_router)
 
 
 @app.get("/health")
