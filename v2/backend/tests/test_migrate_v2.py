@@ -1,19 +1,54 @@
 import asyncio
 import os
+from urllib.parse import urlparse
 from uuid import uuid4
 
+import asyncpg
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from scripts.migrate_from_v1 import migrate
 
 
+async def ensure_database(admin_url: str, name: str) -> None:
+    """CI only provisions the v2 test database. Create the throwaway v1 database beside it."""
+    parsed = urlparse(admin_url.replace("postgresql+asyncpg", "postgresql", 1))
+    maintenance = parsed.path.lstrip("/") or "postgres"
+    last_error: Exception | None = None
+    for database in ("postgres", maintenance):
+        try:
+            connection = await asyncpg.connect(
+                user=parsed.username,
+                password=parsed.password,
+                host=parsed.hostname or "localhost",
+                port=parsed.port or 5432,
+                database=database,
+            )
+        except Exception as error:
+            last_error = error
+            continue
+        try:
+            exists = await connection.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name)
+            if not exists:
+                await connection.execute(f'CREATE DATABASE "{name}"')
+            return
+        finally:
+            await connection.close()
+    raise RuntimeError(f"cannot create database {name}") from last_error
+
+
 def test_migration_is_idempotent() -> None:
-    v1 = "postgresql+asyncpg://medialive:medialive@localhost:5432/medialive_v1"
-    v2 = "postgresql+asyncpg://medialive:medialive@localhost:5432/medialive_v2_test"
+    v2 = os.environ.get(
+        "DATABASE_URL",
+        "postgresql+asyncpg://medialive:medialive@localhost:5432/medialive_v2_test",
+    )
+    parsed = urlparse(v2.replace("postgresql+asyncpg", "postgresql", 1))
+    v1 = parsed._replace(path="/medialive_v1").geturl().replace("postgresql://", "postgresql+asyncpg://", 1)
     contact_id = uuid4()
     lead_id = uuid4()
     quote_id = uuid4()
+
+    asyncio.run(ensure_database(v2, "medialive_v1"))
 
     async def seed_v1() -> None:
         engine = create_async_engine(v1)
