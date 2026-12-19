@@ -1,0 +1,201 @@
+{
+ "source": "p10.ru (fetched 03.10.2026 16:26 MSK; prices as shown on the site, ₽, retail / wholesale tier)",
+ "note": "A-серия: алюминиевые кабинеты для модуля 320×160, фронтальное обслуживание на магнитах; размеры комбинируются (640×640 = 2×4 модуля, 640×480 = 2×3, 320×640 = 1×4, 320×480 = 1×3). Балка подвеса «640 (А серия)» — для кабинетов шириной 640 (1 балка на верхний кабинет). Каталог (catalog.json) — закупочные цены в $, приоритетны; цены сайта — справочно. Продаются поштучно (опт от 24 шт), не упаковками по 10. Правило: 1 приёмная карта + 1 БП на кабинет (Максим 03.10.2026).",
+ "items": [
+  {
+   "kind": "cabinet",
+   "name": "Алюминиевый кабинет 640 x 640 для модуля 320x160 (A серия)",
+   "url": "https://p10.ru/product/aljuminievyj-kabinet-640-x-640-dlja-modulja-320x160-a-serija/",
+   "size_mm": [
+    640,
+    640
+   ],
+   "modules_320x160": 8,
+   "service": "Для фронтального обслуживания на магнитах",
+   "site_rub": 6831.49,
+   "site_rub_wholesale": 6426.59,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "deee7a68-4c97-11ee-8122-00155dce4603",
+    "Вес кг.": "0",
+    "Размер кабинета": "640x640"
+   },
+   "catalog_match": "Алюминиевый кабинет 640 x 640 для модуля 320x160 (A серия)",
+   "catalog_usd": 61.58
+  },
+  {
+   "kind": "cabinet",
+   "name": "Алюминиевый кабинет 640 x 480 для модуля 320x160 (A серия)",
+   "url": "https://p10.ru/product/aljuminievyj-kabinet-640-x-480-dlja-modulja-320x160-a-serija/",
+   "size_mm": [
+    640,
+    480
+   ],
+   "modules_320x160": 6,
+   "service": "Для фронтального обслуживания на магнитах",
+   "site_rub": 4631.69,
+   "site_rub_wholesale": 4357.86,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "ef2ad87e-4c97-11ee-8122-00155dce4603",
+    "Вес кг.": "0",
+    "Размер кабинета": "640x480"
+   },
+   "catalog_match": "Алюминиевый кабинет 640 x 480 для модуля 320x160 (A серия)",
+   "catalog_usd": 41.76
+  },
+  {
+   "kind": "cabinet",
+   "name": "Алюминиевый кабинет 320 x 640 для модуля 320x160 (A серия)",
+   "url": "https://p10.ru/product/aljuminievyj-kabinet-320-x-640-dlja-modulja-320x160-a-serija/",
+   "size_mm": [
+    320,
+    640
+   ],
+   "modules_320x160": 4,
+   "service": "Для фронтального обслуживания на магнитах",
+   "site_rub": 4929.72,
+   "site_rub_wholesale": 4637.53,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "1fd79abf-4c98-11ee-8122-00155dce4603",
+    "Вес кг.": "0",
+    "Размер кабинета": "320x640"
+   },
+   "catalog_match": "Алюминиевый кабинет 320 x 640 для модуля 320x160 (A серия)",
+   "catalog_usd": 53.99
+  },
+  {
+   "kind": "cabinet",
+   "name": "Алюминиевый кабинет 320 x 480 для модуля 320x160 (A серия)",
+   "url": "https://p10.ru/product/aljuminievyj-kabinet-320-x-480-dlja-modulja-320x160-a-serija/",
+   "size_mm": [
+    320,
+    480
+   ],
+   "modules_320x160": 3,
+   "service": "Для фронтального обслуживания на магнитах",
+   "site_rub": 4679.27,
+   "site_rub_wholesale": 4402.11,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "081e7bac-4c98-11ee-8122-00155dce4603",
+    "Вес кг.": "0",
+    "Размер кабинета": "320x480"
+   },
+   "catalog_match": "Алюминиевый кабинет 320 x 480 для модуля 320x160 (A серия)",
+   "catalog_usd": 51.26
+  },
+  {
+   "kind": "cabinet",
+   "name": "Алюминиевый кабинет 320 x 480 для модуля 320x160 (A серия) для разборки",
+   "url": "https://p10.ru/product/aljuminievyj-kabinet-320-x-480-dlja-modulja-320x160-a-serija-dlja-razborki/",
+   "size_mm": [
+    320,
+    480
+   ],
+   "modules_320x160": 3,
+   "service": "Для фронтального обслуживания на магнитах",
+   "site_rub": 0.0,
+   "site_rub_wholesale": null,
+   "wholesale_from": null,
+   "sold_by": "шт (поштучно)",
+   "archived": true,
+   "specs": {
+    "Артикул": "5cb734df-916e-11f1-9443-08f1ea8b2ef1",
+    "Вес кг.": "0",
+    "Размер кабинета": "320x480"
+   },
+   "catalog_match": null,
+   "catalog_usd": null
+  },
+  {
+   "kind": "beam",
+   "name": "Балка для подвеса кабинета 640 (hanging bar) (А серия)",
+   "url": "https://p10.ru/product/balka-dlja-podvesa-kabineta-640h480-hanging-bar-a-serija/",
+   "size_mm": null,
+   "modules_320x160": null,
+   "service": null,
+   "site_rub": 3242.51,
+   "site_rub_wholesale": 3050.5,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "4fe9841f-4c98-11ee-8122-00155dce4603",
+    "Вес кг.": "2.48",
+    "Размер кабинета": "640x480"
+   },
+   "catalog_match": "Балка для подвеса кабинета 640х480 (hanging bar) (для фронтальных)",
+   "catalog_usd": 42.95
+  },
+  {
+   "kind": "beam",
+   "name": "Балка для подвеса кабинета 640х480 (hanging bar) (для фронтальных)",
+   "url": "https://p10.ru/product/balka-dlja-podvesa-kabineta-640h480-hanging-bar-dlja-frontal-nyh/",
+   "size_mm": null,
+   "modules_320x160": null,
+   "service": null,
+   "site_rub": 3983.85,
+   "site_rub_wholesale": 3784.33,
+   "wholesale_from": 12,
+   "sold_by": "шт (поштучно)",
+   "archived": true,
+   "specs": {
+    "Артикул": "ca59396f-dfee-11ec-8112-00155dce4603",
+    "Вес кг.": "2.48",
+    "Размер кабинета": "640x480"
+   },
+   "catalog_match": "Балка для подвеса кабинета 640х480 (hanging bar) (для фронтальных)",
+   "catalog_usd": 42.95
+  },
+  {
+   "kind": "beam",
+   "name": "Балка для подвеса кабинета 640х480 (hanging bar)",
+   "url": "https://p10.ru/product/balka-dlja-podvesa-kabineta-640h480-hanging-bar/",
+   "size_mm": null,
+   "modules_320x160": null,
+   "service": null,
+   "site_rub": 5122.57,
+   "site_rub_wholesale": 4866.28,
+   "wholesale_from": 12,
+   "sold_by": "шт (поштучно)",
+   "archived": true,
+   "specs": {
+    "Артикул": "a5dd52df-1051-11ea-80ea-00155dce4603",
+    "Вес кг.": "2.48",
+    "Размер кабинета": "640x480"
+   },
+   "catalog_match": null,
+   "catalog_usd": null
+  },
+  {
+   "kind": "beam",
+   "name": "Балка для подвеса кабинета 640х640 (hanging bar rental)",
+   "url": "https://p10.ru/product/balka-dlja-podvesa-kabineta-64-sm/",
+   "size_mm": null,
+   "modules_320x160": null,
+   "service": null,
+   "site_rub": 3475.43,
+   "site_rub_wholesale": 3269.23,
+   "wholesale_from": 24,
+   "sold_by": "шт (поштучно)",
+   "archived": false,
+   "specs": {
+    "Артикул": "6a512588-2971-11e6-9f5c-00155d014e03",
+    "Вес кг.": "2.48",
+    "Размер кабинета": "640x640"
+   },
+   "catalog_match": null,
+   "catalog_usd": null
+  }
+ ]
+}

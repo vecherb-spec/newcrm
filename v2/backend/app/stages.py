@@ -1,0 +1,15 @@
+DEFAULT_STAGES = [
+    ("UNSORTED", "Неразобранное", 10, False, False),
+    ("NEW_LEAD", "Новая заявка", 20, False, False),
+    ("QUALIFICATION", "Квалификация", 30, False, False),
+    ("PROPOSAL_SENT", "КП отправлено", 40, False, False),
+    ("NEGOTIATION", "Переговоры", 50, False, False),
+    ("CONTRACT", "Договор", 60, False, False),
+    ("PREPAYMENT", "Предоплата", 70, False, False),
+    ("PRODUCTION", "Производство", 80, False, False),
+    ("DELIVERY", "Доставка", 90, False, False),
+    ("INSTALLATION", "Монтаж", 100, False, False),
+    ("ACT_SIGNING", "Подписание актов", 110, False, False),
+    ("CLOSED_WON", "Успешно реализовано", 10000, True, False),
+    ("CLOSED_LOST", "Закрыто и не реализовано", 11000, False, True),
+]
