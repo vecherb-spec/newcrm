@@ -51,3 +51,49 @@ jobs:
 
       - name: Test
         run: pytest -q
+
+  v2:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: medialive_v2_test
+          POSTGRES_USER: medialive
+          POSTGRES_PASSWORD: medialive
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medialive -d medialive_v2_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://medialive:medialive@127.0.0.1:5432/medialive_v2_test
+      SECRET_KEY: ci-secret-key-change-me-32chars!!
+      ADMIN_PASSWORD: change-me-now-12
+      STORAGE_DIR: /tmp/medialive-v2-test-storage
+      CBR_RATE_OVERRIDE: "83.7995"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libharfbuzz-subset0 libpango-1.0-0 libpangoft2-1.0-0
+      - name: Backend
+        working-directory: v2/backend
+        run: |
+          python -m pip install -e '.[dev]'
+          ruff check app tests scripts
+          pytest -q
+      - name: Frontend
+        working-directory: v2/frontend
+        run: |
+          npm ci
+          npm run build
