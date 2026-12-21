@@ -16,17 +16,20 @@ docker compose exec backend python -m app.seed
 `ADMIN_PASSWORD` (не короче 12 символов) либо кнопкой «Первый запуск».
 Демо-контрагент «Северная витрина» появляется только при `SEED_DEMO=1`.
 
-Без Docker: Python 3.12, PostgreSQL, Redis.
+Без Docker: Python 3.12, Node.js 22 (для сборки фронтенда), PostgreSQL, Redis.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
+cd frontend && npm install && npm run build && cd ..
 alembic upgrade head
 python -m app.seed
 uvicorn app.main:app --reload
 ```
 
-Проверки: `ruff check .` и `pytest`.
+Фронтенд расположен в `frontend/` (React + TypeScript + Vite) и собирается в `app/static/spa/`. В Docker сборка выполняется автоматически в multi-stage `Dockerfile`.
+
+Проверки: `ruff check .`, `pytest`, `cd frontend && npm run build`.
 
 ## Что умеет система
 

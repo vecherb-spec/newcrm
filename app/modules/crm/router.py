@@ -1,5 +1,7 @@
 import re
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -232,6 +234,8 @@ async def list_contacts(
                 Contact.name.ilike(pattern),
                 Contact.phone.ilike(pattern),
                 Contact.company.ilike(pattern),
+                Contact.email.ilike(pattern),
+                Contact.inn.ilike(pattern),
             )
         )
     return list(await session.scalars(statement))
@@ -714,3 +718,195 @@ async def import_amo_deals(
         dry_run=dry_run,
         lead_ids=lead_ids,
     )
+
+
+@router.get("/contacts/{contact_id}/leads", response_model=list[LeadRead])
+async def contact_leads(
+    contact_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> list[Lead]:
+    contact = await session.get(Contact, contact_id)
+    if contact is None:
+        raise HTTPException(status_code=404, detail="Контакт не найден")
+    stmt = (
+        select(Lead)
+        .where(Lead.contact_id == contact_id)
+        .options(*_lead_options())
+        .order_by(Lead.created_at.desc())
+    )
+    return list(await session.scalars(stmt))
+
+
+@router.delete("/contacts/{contact_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_contact(
+    contact_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    from sqlalchemy import update
+
+    from app.modules.inbox.models import InboxConversation
+
+    contact = await session.get(Contact, contact_id)
+    if contact is None:
+        raise HTTPException(status_code=404, detail="Контакт не найден")
+    await session.execute(update(Lead).where(Lead.contact_id == contact_id).values(contact_id=None))
+    await session.execute(
+        update(LeadTask).where(LeadTask.contact_id == contact_id).values(contact_id=None)
+    )
+    await session.execute(
+        update(InboxConversation)
+        .where(InboxConversation.contact_id == contact_id)
+        .values(contact_id=None)
+    )
+    await session.delete(contact)
+    await session.commit()
+
+
+@router.delete("/leads/{lead_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_lead(
+    lead_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    from sqlalchemy import delete, update
+
+    from app.modules.calculator.models import EngineeringCalculation
+    from app.modules.documents.models import GeneratedDocument
+    from app.modules.inbox.models import InboxConversation
+    from app.modules.installations.models import InstallationJob
+    from app.modules.kp.models import (
+        BossMessage,
+        PurchaseLine,
+        PurchaseOrder,
+        QuoteDispatch,
+        RentalBooking,
+        ScreenQuote,
+    )
+    from app.modules.projects.models import Project
+
+    lead = await session.get(Lead, lead_id)
+    if lead is None:
+        raise HTTPException(status_code=404, detail="Сделка не найдена")
+    await session.execute(delete(LeadActivity).where(LeadActivity.lead_id == lead_id))
+    await session.execute(delete(LeadTask).where(LeadTask.lead_id == lead_id))
+    await session.execute(delete(BossMessage).where(BossMessage.lead_id == lead_id))
+    await session.execute(delete(QuoteDispatch).where(QuoteDispatch.lead_id == lead_id))
+    order_ids = list(
+        await session.scalars(select(PurchaseOrder.id).where(PurchaseOrder.lead_id == lead_id))
+    )
+    if order_ids:
+        await session.execute(delete(PurchaseLine).where(PurchaseLine.order_id.in_(order_ids)))
+        await session.execute(delete(PurchaseOrder).where(PurchaseOrder.id.in_(order_ids)))
+    await session.execute(delete(RentalBooking).where(RentalBooking.lead_id == lead_id))
+    await session.execute(delete(ScreenQuote).where(ScreenQuote.lead_id == lead_id))
+    await session.execute(
+        update(EngineeringCalculation)
+        .where(EngineeringCalculation.lead_id == lead_id)
+        .values(lead_id=None)
+    )
+    await session.execute(
+        update(GeneratedDocument).where(GeneratedDocument.lead_id == lead_id).values(lead_id=None)
+    )
+    await session.execute(
+        update(InboxConversation).where(InboxConversation.lead_id == lead_id).values(lead_id=None)
+    )
+    await session.execute(
+        update(InstallationJob).where(InstallationJob.lead_id == lead_id).values(lead_id=None)
+    )
+    await session.execute(update(Project).where(Project.lead_id == lead_id).values(lead_id=None))
+    await session.delete(lead)
+    await session.commit()
+
+
+@router.get("/crm/overview")
+async def crm_overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    from app.modules.crm.stages_service import list_stages_ordered
+    from app.modules.inbox.models import InboxConversation
+    from app.modules.installations.models import InstallationJob, InstallationStatus
+    from app.modules.inventory.models import SKU
+    from app.modules.kp.models import ScreenQuote
+    from app.modules.projects.models import Project, ProjectStatus
+
+    stages = await list_stages_ordered(session)
+    leads = list(await session.scalars(select(Lead).options(*_lead_options())))
+    now = datetime.now(UTC)
+
+    won_codes = {s.code for s in stages if s.is_won}
+    lost_codes = {s.code for s in stages if s.is_lost}
+    terminal_codes = won_codes | lost_codes
+
+    open_leads = [lead for lead in leads if lead.status not in terminal_codes]
+    won_leads = [lead for lead in leads if lead.status in won_codes]
+    overdue_leads = [
+        lead
+        for lead in open_leads
+        if lead.next_contact_at is not None
+        and (
+            lead.next_contact_at
+            if lead.next_contact_at.tzinfo is not None
+            else lead.next_contact_at.replace(tzinfo=UTC)
+        )
+        < now
+    ]
+
+    stage_buckets = []
+    zero = Decimal("0")
+    for st in stages:
+        st_leads = [lead for lead in leads if lead.status == st.code]
+        st_amount = sum((lead.amount or zero for lead in st_leads), zero)
+        stage_buckets.append(
+            {
+                "code": st.code,
+                "name": st.name,
+                "is_won": st.is_won,
+                "is_lost": st.is_lost,
+                "count": len(st_leads),
+                "amount": float(st_amount),
+            }
+        )
+
+    managers: dict[str, dict[str, Any]] = {}
+    for lead in leads:
+        key = str(lead.responsible_user_id) if lead.responsible_user_id else "unassigned"
+        name = lead.responsible_user.full_name if lead.responsible_user else "Без ответственного"
+        row = managers.setdefault(
+            key, {"user_id": key, "name": name, "open_count": 0, "pipeline": 0.0, "won": 0.0}
+        )
+        amt = float(lead.amount or 0)
+        if lead.status in won_codes:
+            row["won"] += amt
+        elif lead.status not in lost_codes:
+            row["open_count"] += 1
+            row["pipeline"] += amt
+
+    projects = list(await session.scalars(select(Project)))
+    active_projects = [p for p in projects if p.status != ProjectStatus.COMPLETED]
+    skus = list(await session.scalars(select(SKU)))
+    low_stock_count = sum(
+        1 for s in skus if (s.quantity_on_hand - s.quantity_reserved) <= s.minimum_stock
+    )
+    conversations = list(await session.scalars(select(InboxConversation)))
+    unread_messages = sum(c.unread_count or 0 for c in conversations)
+    upcoming_jobs = list(
+        await session.scalars(
+            select(InstallationJob).where(InstallationJob.status != InstallationStatus.COMPLETED)
+        )
+    )
+    quotes = list(
+        await session.scalars(select(ScreenQuote).where(ScreenQuote.is_current.is_(True)))
+    )
+
+    return {
+        "total_deals": len(leads),
+        "open_deals": len(open_leads),
+        "won_deals": len(won_leads),
+        "overdue_deals": len(overdue_leads),
+        "pipeline_amount": float(sum((lead.amount or zero for lead in open_leads), zero)),
+        "won_amount": float(sum((lead.amount or zero for lead in won_leads), zero)),
+        "planned_profit": float(sum((q.profit_rub or zero for q in quotes), zero)),
+        "active_projects": len(active_projects),
+        "low_stock_skus": low_stock_count,
+        "unread_messages": unread_messages,
+        "active_installations": len(upcoming_jobs),
+        "funnel": stage_buckets,
+        "managers": sorted(managers.values(), key=lambda m: m["pipeline"] + m["won"], reverse=True),
+    }

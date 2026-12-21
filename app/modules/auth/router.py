@@ -184,3 +184,48 @@ async def create_api_token(
     await session.refresh(api_token)
     response = ApiTokenRead.model_validate(api_token).model_dump()
     return ApiTokenCreated.model_validate({**response, "token": token})
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=160)
+    role: UserRole | None = None
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
+@router.patch("/users/{user_id}", response_model=UserRead)
+async def update_user(
+    user_id: UUID,
+    payload: UserUpdate,
+    session: SessionDep,
+    actor: CurrentUser,
+) -> User:
+    if actor.role is not UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Administrator role required")
+    user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    data = payload.model_dump(exclude_unset=True)
+    password = data.pop("password", None)
+    for field, value in data.items():
+        setattr(user, field, value)
+    if password:
+        user.password_hash = hash_password(password)
+    await session.commit()
+    await session.refresh(user)
+    return user
+
+
+@router.delete("/api-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_api_token(
+    token_id: UUID,
+    session: SessionDep,
+    actor: CurrentUser,
+) -> None:
+    if actor.role is not UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Administrator role required")
+    api_token = await session.get(ApiToken, token_id)
+    if api_token is None:
+        raise HTTPException(status_code=404, detail="Токен не найден")
+    await session.delete(api_token)
+    await session.commit()

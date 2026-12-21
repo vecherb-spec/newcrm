@@ -281,3 +281,15 @@ async def proposal_no_response(
     session: AsyncSession = Depends(get_session),
 ) -> list[ProposalNoResponse]:
     return await _proposal_flags(session)
+
+
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    task_id: UUID,
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    task = await session.get(LeadTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    await session.delete(task)
+    await session.commit()

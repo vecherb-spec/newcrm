@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.core.config import get_settings
@@ -63,11 +64,35 @@ app.include_router(webhook_router, prefix="/api/v1")
 app.include_router(assistant_router)
 
 
+SPA_DIR = Path(__file__).parent / "static" / "spa"
+if (SPA_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=SPA_DIR / "assets"), name="spa-assets")
+
+
 @app.get("/health", tags=["System"])
 async def health() -> dict[str, str]:
     return {"status": "ok", "environment": settings.environment}
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def dashboard(request: Request) -> HTMLResponse:
+def _spa_or_legacy(request: Request) -> FileResponse | HTMLResponse:
+    spa_index = SPA_DIR / "index.html"
+    if spa_index.is_file():
+        return FileResponse(spa_index)
     return templates.TemplateResponse(request=request, name="dashboard.html")
+
+
+@app.get("/", response_model=None, include_in_schema=False)
+async def dashboard(request: Request) -> FileResponse | HTMLResponse:
+    return _spa_or_legacy(request)
+
+
+@app.get("/{full_path:path}", response_model=None, include_in_schema=False)
+async def spa_fallback(request: Request, full_path: str) -> FileResponse | HTMLResponse:
+    if full_path.startswith(("api/", "docs", "redoc", "openapi.json", "health")):
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Not Found")
+    static_candidate = SPA_DIR / full_path
+    if static_candidate.is_file() and SPA_DIR in static_candidate.resolve().parents:
+        return FileResponse(static_candidate)
+    return _spa_or_legacy(request)

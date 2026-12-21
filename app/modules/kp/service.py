@@ -368,9 +368,8 @@ def reconcile_boss_thread(messages: list[BossMessage]) -> bool:
     for index, message in enumerate(ordered):
         if message.direction != "user" or message.status == "answered":
             continue
-        stamp = (message.created_at, str(message.id))
         has_reply = any(
-            other.direction == "boss" and (other.created_at, str(other.id)) > stamp
+            other.direction == "boss" and other.created_at > message.created_at
             for other in ordered[index + 1 :]
         )
         if has_reply:

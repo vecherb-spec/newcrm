@@ -10,3 +10,5 @@ htmlcov/
 dist/
 build/
 app/kp/build/
+frontend/node_modules/
+*.tsbuildinfo

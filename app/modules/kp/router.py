@@ -329,6 +329,62 @@ async def add_entity(payload: EntityIn, user: CurrentUser, session: AsyncSession
     return {"id": str(entity.id)}
 
 
+class EntityPatch(BaseModel):
+    name: str | None = None
+    full_name: str | None = None
+    inn: str | None = None
+    kpp: str | None = None
+    ogrn: str | None = None
+    address: str | None = None
+    bank_name: str | None = None
+    bank_account: str | None = None
+    bank_corr_account: str | None = None
+    bik: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    director_name: str | None = None
+    director_title: str | None = None
+    is_default: bool | None = None
+
+
+@router.patch("/settings/legal-entities/{entity_id}")
+async def update_entity(
+    entity_id: UUID,
+    payload: EntityPatch,
+    user: CurrentUser,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    _admin(user)
+    entity = await session.get(LegalEntity, entity_id)
+    if entity is None:
+        raise HTTPException(status_code=404, detail="Юрлицо не найдено")
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("is_default"):
+        others = await session.scalars(select(LegalEntity).where(LegalEntity.id != entity_id))
+        for other in others:
+            other.is_default = False
+    for field, value in updates.items():
+        setattr(entity, field, value)
+    await session.commit()
+    await session.refresh(entity)
+    return entity_context(entity) | {"id": str(entity.id), "code": entity.code, "is_default": entity.is_default}
+
+
+@router.delete("/settings/legal-entities/{entity_id}", status_code=204)
+async def delete_entity(
+    entity_id: UUID,
+    user: CurrentUser,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    _admin(user)
+    entity = await session.get(LegalEntity, entity_id)
+    if entity is None:
+        raise HTTPException(status_code=404, detail="Юрлицо не найдено")
+    await session.delete(entity)
+    await session.commit()
+    return Response(status_code=204)
+
+
 @router.get("/office/templates")
 async def list_templates(_: CurrentUser, session: AsyncSession = Depends(get_session)) -> list[dict]:
     await _ensure_templates(session)
@@ -488,8 +544,54 @@ async def boss_thread(lead_id: UUID, _: CurrentUser, session: AsyncSession = Dep
         await session.commit()
     return {
         "thinking": boss_is_thinking(rows),
-        "messages": [{"id": str(row.id), "direction": row.direction, "body": row.body, "status": row.status} for row in rows],
+        "messages": [
+            {
+                "id": str(row.id),
+                "direction": row.direction,
+                "body": row.body,
+                "status": row.status,
+                "author_name": row.author_name,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in rows
+        ],
     }
+
+
+@router.get("/boss/threads")
+async def list_boss_threads(_: CurrentUser, session: AsyncSession = Depends(get_session)) -> list[dict]:
+    rows = list(await session.scalars(select(BossMessage).order_by(BossMessage.created_at)))
+    by_lead: dict[UUID, list[BossMessage]] = {}
+    for row in rows:
+        by_lead.setdefault(row.lead_id, []).append(row)
+    if not by_lead:
+        return []
+    leads = {
+        lead.id: lead
+        for lead in await session.scalars(
+            select(Lead).where(Lead.id.in_(list(by_lead.keys()))).options(selectinload(Lead.contact))
+        )
+    }
+    threads = []
+    for lead_id, msgs in by_lead.items():
+        lead = leads.get(lead_id)
+        last_msg = msgs[-1]
+        threads.append(
+            {
+                "lead_id": str(lead_id),
+                "lead_title": lead.title if lead else "Сделка",
+                "lead_status": lead.status if lead else "",
+                "lead_amount": float(lead.amount) if lead and lead.amount is not None else None,
+                "contact_name": (lead.contact.company or lead.contact.name) if lead and lead.contact else None,
+                "message_count": len(msgs),
+                "thinking": boss_is_thinking(msgs),
+                "last_message": last_msg.body,
+                "last_direction": last_msg.direction,
+                "last_at": last_msg.created_at.isoformat() if last_msg.created_at else None,
+            }
+        )
+    threads.sort(key=lambda item: item["last_at"] or "", reverse=True)
+    return threads
 
 
 @router.get("/kp/catalog")
@@ -546,13 +648,47 @@ async def profit_report(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> dict:
-    rows = list(await session.scalars(select(ScreenQuote).where(ScreenQuote.is_current.is_(True))))
-    planned_profit = sum(int(row.profit_rub) for row in rows)
-    planned_revenue = sum(int(row.total_without_vat) for row in rows)
+    stmt = (
+        select(ScreenQuote, Lead.title)
+        .join(Lead, Lead.id == ScreenQuote.lead_id)
+        .where(ScreenQuote.is_current.is_(True))
+        .order_by(ScreenQuote.created_at.desc())
+    )
+    rows = (await session.execute(stmt)).all()
+    filtered = []
+    for quote, lead_title in rows:
+        q_date = quote.created_at.date() if quote.created_at else None
+        if date_from and q_date and q_date < date_from:
+            continue
+        if date_to and q_date and q_date > date_to:
+            continue
+        filtered.append((quote, lead_title))
+    planned_profit = sum(int(row.profit_rub) for row, _ in filtered)
+    planned_revenue = sum(int(row.total_without_vat) for row, _ in filtered)
+    planned_purchase = sum(int(row.purchase_rub) for row, _ in filtered)
     return {
-        "quotes": len(rows),
+        "quotes": len(filtered),
         "planned_revenue_without_vat": planned_revenue,
+        "planned_purchase": planned_purchase,
         "planned_profit": planned_profit,
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
+        "items": [
+            {
+                "id": str(row.id),
+                "lead_id": str(row.lead_id),
+                "lead_title": title,
+                "number": row.number,
+                "filename": row.filename,
+                "total_without_vat": float(row.total_without_vat),
+                "total_with_vat": float(row.total_with_vat),
+                "purchase_rub": float(row.purchase_rub),
+                "profit_rub": float(row.profit_rub),
+                "margin_percent": round(float(row.profit_rub) / float(row.total_without_vat) * 100, 1)
+                if row.total_without_vat
+                else 0,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row, title in filtered
+        ],
     }
